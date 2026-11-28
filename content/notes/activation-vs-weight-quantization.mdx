@@ -1,22 +1,22 @@
 ---
 title: "02.为什么激活比权重难量化"
-subtitle: "核心原因：激活值的分布是动态变化的，而且更容易出现离群值（Outlier），因此比权重更难量化。"
+subtitle: "<strong>核心原因：激活值的分布是动态变化的，而且更容易出现离群值（Outlier），因此比权重更难量化。</strong>"
 date: "2026-10-11"
 topic: "Quantization"
 tags: ["Quantization","Model Compression"]
 depth: "Deep Dive"
 readingTime: "4 min"
 featured: false
-summary: "核心原因：激活值的分布是动态变化的，而且更容易出现离群值（Outlier），因此比权重更难量化。"
+summary: "<strong>核心原因：激活值的分布是动态变化的，而且更容易出现离群值（Outlier），因此比权重更难量化。</strong>"
 ---
-**核心原因：激活值的分布是动态变化的，而且更容易出现离群值（Outlier），因此比权重更难量化。**
+<strong>核心原因：激活值的分布是动态变化的，而且更容易出现离群值（Outlier），因此比权重更难量化。</strong>
 
 主要有三个原因：
 1. **分布动态变化**
 - 权重：训练完成后固定不变，可以提前统计分布并确定量化参数（Scale、Zero Point）。
 - 激活：随输入数据、Token 和网络层变化，难以用一组固定的量化参数覆盖所有情况。
 
-2. **存在离群值（最关键）**
+2. <strong>存在离群值（最关键）</strong>
 - 激活中可能存在少量幅值特别大的元素。
 - 例如 [0.1, 0.2, 0.3, 0.4, 100]，如果使用 INT8 Per-tensor 对称量化，Scale ≈ 100/127 = 0.787。
 - 结果是前面四个小数全部被量化为 0，造成严重精度损失。

@@ -12,7 +12,7 @@ summary: "DSpark（Confidence-Scheduled Speculative Decoding with Semi-Autoregre
 ---
 **DSpark**（*Confidence-Scheduled Speculative Decoding with Semi-Autoregressive Generation*，arXiv:2607.05147，2026 年 7 月）是 DeepSeek-AI 等机构提出的生产级投机解码框架。   
 
-一句话概括它的核心思路：**把投机解码从“单纯追求草稿猜得准”，推进到“大头并行、小头串行地猜（半自回归）+ 看置信度和 GPU 忙闲程度动态决定验多长（置信度调度）”**。在不改变目标模型输出分布的前提下，它解决了纯并行草稿的“越猜越歪”问题，也解决了高并发在线 Serving 中固定长度验证导致的算力浪费。   
+一句话概括它的核心思路：<strong>把投机解码从“单纯追求草稿猜得准”，推进到“大头并行、小头串行地猜（半自回归）+ 看置信度和 GPU 忙闲程度动态决定验多长（置信度调度）”</strong>。在不改变目标模型输出分布的前提下，它解决了纯并行草稿的“越猜越歪”问题，也解决了高并发在线 Serving 中固定长度验证导致的算力浪费。   
 
 ---
 
@@ -32,9 +32,9 @@ $$
 
 想把速度拉满，无非压低 $T_{\text{draft}}$、拉高 $\tau$、减少无效的 $T_{\text{verify}}$。但现有路线在两个地方卡了脖子：   
 
-1. **痛点一：草稿生成陷入“速度 vs. 一致性”的两难（后缀衰减 Suffix Decay）**   
-   - **自回归草稿（如 EAGLE-3）**：逐个 token 生成，后面知道前面选了什么，连贯性好（$\tau$ 高），但延迟随块长线性增长（$T_{\text{draft}} \propto \gamma$），被迫用极浅的网络（如 1 层）和很短的草稿块（指自回归草稿序列/草稿树）。   
-   - **纯并行草稿（如 DFlash）**：一次前向同时预测整块 $\gamma$ 个位置，延迟几乎与块长无关，能用更深的网络（如 5 层）和更长的块。但各位置是**独立采样**的，彼此不知道对方选了什么，极易发生**跨模式碰撞（Cross-mode Collision）**。   
+1. <strong>痛点一：草稿生成陷入“速度 vs. 一致性”的两难（后缀衰减 Suffix Decay）</strong>   
+   - <strong>自回归草稿（如 EAGLE-3）</strong>：逐个 token 生成，后面知道前面选了什么，连贯性好（$\tau$ 高），但延迟随块长线性增长（$T_{\text{draft}} \propto \gamma$），被迫用极浅的网络（如 1 层）和很短的草稿块（指自回归草稿序列/草稿树）。   
+   - <strong>纯并行草稿（如 DFlash）</strong>：一次前向同时预测整块 $\gamma$ 个位置，延迟几乎与块长无关，能用更深的网络（如 5 层）和更长的块。但各位置是**独立采样**的，彼此不知道对方选了什么，极易发生<strong>跨模式碰撞（Cross-mode Collision）</strong>。   
    - *论文中的直观例子*：上下文后面既可以接 `"of course"`，也可以接 `"no problem"`。纯并行草稿可能在第 1 位抽到 `"of"`，第 2 位却抽到 `"problem"`，拼出荒谬的 `"of problem"`。一旦前面出错，后面整段全废，导致越往后的位置接受率断崖式下跌（Suffix Decay）。
 2. **痛点二：固定长度验证在高并发下严重浪费算力**   
    - 不同请求的可预测性天差地别——写代码时模型十拿九稳，闲聊时可能第二个词就不确定了。
@@ -44,12 +44,12 @@ $$
 
 ## 二、核心创新 1：半自回归草稿架构（重活并行干，依赖串行补）
 
-DSpark 的第一个解法非常干脆：**把草稿生成拆成“重型并行主干 + 轻量串行输出头”两阶段**。只要串行部分的耗时远小于并行主干（$T_{\text{sequential}} \ll T_{\text{parallel}}$），就能兼得并行草稿的速度与自回归草稿的连贯性。   
+DSpark 的第一个解法非常干脆：<strong>把草稿生成拆成“重型并行主干 + 轻量串行输出头”两阶段</strong>。只要串行部分的耗时远小于并行主干（$T_{\text{sequential}} \ll T_{\text{parallel}}$），就能兼得并行草稿的速度与自回归草稿的连贯性。   
 
 ### 1. 两阶段工作流
 
-- **阶段一：并行主干（Parallel Backbone）** 延续 DFlash 的设计，从目标模型抽取多层特征（通过 KV 注入提供上下文语义），一次前向传播同时算出整块 $\gamma$ 个位置的隐状态 $h_1, \dots, h_\gamma$ 和基础 logits $U_1, \dots, U_\gamma$。这是计算量的大头，全程并行。   
-- **阶段二：轻量串行头（Sequential Head）** 从 $k = 1$ 到 $\gamma$ 依次采样。在第 $k$ 个位置，模型不是直接用 $U_k$ 采样，而是叠加一个依赖已采样前缀的**转移偏置（Transition Bias）** $B_k$：   
+- <strong>阶段一：并行主干（Parallel Backbone）</strong> 延续 DFlash 的设计，从目标模型抽取多层特征（通过 KV 注入提供上下文语义），一次前向传播同时算出整块 $\gamma$ 个位置的隐状态 $h_1, \dots, h_\gamma$ 和基础 logits $U_1, \dots, U_\gamma$。这是计算量的大头，全程并行。   
+- <strong>阶段二：轻量串行头（Sequential Head）</strong> 从 $k = 1$ 到 $\gamma$ 依次采样。在第 $k$ 个位置，模型不是直接用 $U_k$ 采样，而是叠加一个依赖已采样前缀的<strong>转移偏置（Transition Bias）</strong> $B_k$：   
 
 $$
 p_k(v \mid x_0, x_{\lt k}) = \frac{\exp\bigl(U_k(v) + B_k(x_0, x_{\lt k}, v)\bigr)}{\sum_{u \in \mathcal{V}} \exp\bigl(U_k(u) + B_k(x_0, x_{\lt k}, u)\bigr)}
@@ -63,7 +63,7 @@ $$
 
 论文给出了两种不同轻量级程度的串行模块：   
 
-- **Markov Head（一阶马尔可夫头，论文默认方案）** 只看紧挨着的前一个已采样 token $x_{k-1}$。完整的词表转移矩阵大小是 $V \times V$，直接存算不动，DSpark 对其做**低秩分解** $B = W_1 W_2$（其中 $W_1 \in \mathbb{R}^{V \times r},\, W_2 \in \mathbb{R}^{r \times V}$，默认秩 $r = 256$）：   
+- <strong>Markov Head（一阶马尔可夫头，论文默认方案）</strong> 只看紧挨着的前一个已采样 token $x_{k-1}$。完整的词表转移矩阵大小是 $V \times V$，直接存算不动，DSpark 对其做**低秩分解** $B = W_1 W_2$（其中 $W_1 \in \mathbb{R}^{V \times r},\, W_2 \in \mathbb{R}^{r \times V}$，默认秩 $r = 256$）：   
 
   $$
   B(x_{k-1}, \cdot) = W_1[x_{k-1}]\, W_2 \in \mathbb{R}^V
@@ -77,7 +77,7 @@ $$
 
   				![image-20261124150814915](/images/notes/image-20261124150814915.png) 
 
-- **RNN Head（循环头，进阶变体）** Markov 头只有“1 步记忆”，看不到更早的块内 token。RNN 头维护一个块内循环状态 $s_k \in \mathbb{R}^r$，每步把上一步状态 $s_{k-1}$、前一个 token 的嵌入 $W_1[x_{k-1}]$ 以及主干隐状态 $h_k$ 拼成 $z_k = [s_{k-1};\, W_1[x_{k-1}];\, h_k]$，经过一层门控更新累积完整块内历史，再投影得到偏置 $B_k$。效果更强，计算略重于 Markov Head。   
+- <strong>RNN Head（循环头，进阶变体）</strong> Markov 头只有“1 步记忆”，看不到更早的块内 token。RNN 头维护一个块内循环状态 $s_k \in \mathbb{R}^r$，每步把上一步状态 $s_{k-1}$、前一个 token 的嵌入 $W_1[x_{k-1}]$ 以及主干隐状态 $h_k$ 拼成 $z_k = [s_{k-1};\, W_1[x_{k-1}];\, h_k]$，经过一层门控更新累积完整块内历史，再投影得到偏置 $B_k$。效果更强，计算略重于 Markov Head。   
 
   ![image-20261124155156081](/images/notes/image-20261124155156081.png)
 
@@ -117,15 +117,15 @@ DSpark 把同一批次里的 $R$ 条活跃请求放在一起**全局优化系统
    \Theta = \tau^* \cdot \text{SPS}(B)
    $$
 
-3. **全局贪心准入 + 严格早停（Algorithm 1）**：   
+3. <strong>全局贪心准入 + 严格早停（Algorithm 1）</strong>：   
 
    - 把所有活跃请求的候选位置 $(r, j)$ 按前缀存活概率 $a_{r, j}$ **从大到小全局排序**；   
    - 从基础状态（所有 $\ell_r = 0,\, B = R$）出发，按概率从高到低，一个一个尝试把候选 token 塞进验证批里（$B \leftarrow B + 1,\,\tau^* \leftarrow \tau^* + a_{r, j}$）；   
-   - 只要塞入后预期总吞吐 $\Theta$ 仍在上涨，就保留它；**一旦发现吞吐不再上升（$\Theta \le \Theta_{\text{best}}$），立刻停止（Early Stopping）**。   
+   - 只要塞入后预期总吞吐 $\Theta$ 仍在上涨，就保留它；<strong>一旦发现吞吐不再上升（$\Theta \le \Theta_{\text{best}}$），立刻停止（Early Stopping）</strong>。   
 
-> **为什么“立刻早停”极其关键？**
+> <strong>为什么“立刻早停”极其关键？</strong>
 >
-> 这不只是为了省时间，更是数学保底：早停机制保证了“第 $k$ 个 token 要不要验”的决定**只看前缀，绝不偷看后面的未来 token**，满足严格因果性。这样在后续拒绝采样时，才能保证最终输出分布与目标模型**数学上完全一致（零质量损失）**。   
+> 这不只是为了省时间，更是数学保底：早停机制保证了“第 $k$ 个 token 要不要验”的决定**只看前缀，绝不偷看后面的未来 token**，满足严格因果性。这样在后续拒绝采样时，才能保证最终输出分布与目标模型<strong>数学上完全一致（零质量损失）</strong>。   
 
 在工程落地上，该调度器还配合了 CUDA Graph Replay 与异步零开销调度（Zero-Overhead Scheduling, ZOS），避免动态变长破坏 GPU 执行效率。   
 
@@ -155,9 +155,9 @@ $$
 
 默认权重为 $\alpha_{\text{ce}} = 0.1,\; \alpha_{\text{tv}} = 0.9,\; \alpha_{\text{conf}} = 1.0$：   
 
-- **$\mathcal{L}_{\text{ce}}$（交叉熵损失，权重 0.1）**：监督草稿模型预测正确的下一个真实 token。   
-- **$\mathcal{L}_{\text{tv}}$（分布对齐损失，权重 0.9）**：最小化草稿分布与目标分布的 TV 距离 $\sum w_k \Vert{}p_k^d - p_k^t\Vert{}_1$。它之所以占绝对大头，是因为拒绝采样的理论接受率直接取决于草稿分布与目标分布的总变差距离，对齐它就是直接冲着提升接受长度去的。   
-- **$\mathcal{L}_{\text{conf}}$（置信度损失，权重 1.0）**：用二元交叉熵（BCE）监督置信度头准确预测每个位置的真实接受概率。   
+- <strong>$\mathcal{L}_{\text{ce}}$（交叉熵损失，权重 0.1）</strong>：监督草稿模型预测正确的下一个真实 token。   
+- <strong>$\mathcal{L}_{\text{tv}}$（分布对齐损失，权重 0.9）</strong>：最小化草稿分布与目标分布的 TV 距离 $\sum w_k \Vert{}p_k^d - p_k^t\Vert{}_1$。它之所以占绝对大头，是因为拒绝采样的理论接受率直接取决于草稿分布与目标分布的总变差距离，对齐它就是直接冲着提升接受长度去的。   
+- <strong>$\mathcal{L}_{\text{conf}}$（置信度损失，权重 1.0）</strong>：用二元交叉熵（BCE）监督置信度头准确预测每个位置的真实接受概率。   
 
 ---
 
@@ -165,7 +165,7 @@ $$
 
 把 DSpark 放进投机解码的演进路线里看，定位非常清晰：
 
-| **对比维度**            | **自回归草稿（如 EAGLE-3）**        | **纯并行草稿（如 DFlash）**          | **半自回归 + 调度（DSpark）**                            |
+| **对比维度**            | <strong>自回归草稿（如 EAGLE-3）</strong>        | <strong>纯并行草稿（如 DFlash）</strong>          | <strong>半自回归 + 调度（DSpark）</strong>                            |
 | ----------------------- | ----------------------------------- | ------------------------------------ | -------------------------------------------------------- |
 | **草稿生成方式**        | 逐 token 串行生成                   | 单次前向整块并行生成                 | 重型并行主干 + 轻量串行输出头                            |
 | **常见深度与延迟**      | 较浅（如 1 层），延迟随块长线性增加 | 较深（如 5 层），延迟几乎与块长无关  | 较深（如 5 层），保持近乎并行级的低草稿延迟              |
@@ -175,4 +175,4 @@ $$
 
 在实际生产验证中，DSpark 已部署在 **DeepSeek-V4** 的线上推理系统中：在保持同等整体吞吐能力的前提下，V4-Flash 的单用户生成速度提升 **60%–85%**，V4-Pro 提升 **57%–78%**；更重要的是，在极严苛的低延迟交互要求下，它避免了传统方案的吞吐断崖，把整个 Serving 系统的吞吐-延迟帕累托前沿（Pareto Frontier）整体向外推了一截。   
 
-目前 DeepSeek 也开源了统一的投机解码训练库 **DeepSpec**（原生涵盖 EAGLE-3、DFlash、DSpark）以及对应权重，vLLM（Speculators 项目）与 NVIDIA Megatron-Bridge 也已提供相应的推理与训练支持。整体来看，DSpark 给出的最大启发在于：**当投机解码走出离线单卡 Benchmark、真正走向大规模在线服务时，模型侧的“结构折中（半自回归）”与系统侧的“预算调度（硬件感知裁剪）”必须协同设计，缺一不可。**
+目前 DeepSeek 也开源了统一的投机解码训练库 **DeepSpec**（原生涵盖 EAGLE-3、DFlash、DSpark）以及对应权重，vLLM（Speculators 项目）与 NVIDIA Megatron-Bridge 也已提供相应的推理与训练支持。整体来看，DSpark 给出的最大启发在于：<strong>当投机解码走出离线单卡 Benchmark、真正走向大规模在线服务时，模型侧的“结构折中（半自回归）”与系统侧的“预算调度（硬件感知裁剪）”必须协同设计，缺一不可。</strong>

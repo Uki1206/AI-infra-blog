@@ -10,6 +10,7 @@ import { ArrowLeft, ArrowRight, Clock, Layers } from "lucide-react";
 import type { ComponentPropsWithoutRef } from "react";
 import { getAllNotes, getNoteBySlug, slugifyHeading } from "@/lib/notes";
 import { ScrollProgress } from "@/components/scroll-progress";
+import { NoteRightRail } from "@/components/note-right-rail";
 import { Sidenote } from "@/components/mdx/sidenote";
 import { Callout } from "@/components/mdx/callout";
 import { KVCacheCalculator } from "@/components/mdx/kv-cache-calculator";
@@ -109,67 +110,30 @@ export default async function NoteDetailPage({
   const prevNote = idx > 0 ? allNotes[idx - 1] : null;
   const nextNote = idx >= 0 && idx < allNotes.length - 1 ? allNotes[idx + 1] : null;
 
+  const relatedNotes = allNotes
+    .filter((n) => n.topic === note.topic && n.slug !== note.slug)
+    .slice(0, 4)
+    .map((n) => ({
+      slug: n.slug,
+      title: n.title,
+      readingTime: n.readingTime,
+      date: n.date,
+    }));
+
   return (
     <>
       <ScrollProgress />
 
-      <article className="mx-auto max-w-[1260px] px-4 py-10 sm:px-6">
-        {/* Back link & Article Header */}
-        <div className="mx-auto max-w-[68ch] xl:mx-0 xl:ml-[228px]">
-          <Link
-            href="/notes"
-            className="mb-8 inline-flex items-center gap-1.5 font-mono text-xs text-ink-muted hover:text-ink transition-colors"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" />
-            返回深度笔记库
-          </Link>
-
-          <header className="mb-10 border-b border-hairline pb-8">
-            <div className="mb-4 flex flex-wrap items-center gap-2.5 font-mono text-xs">
-              <span className="inline-flex items-center gap-1 rounded-full border border-accent/30 bg-accent-soft px-2.5 py-0.5 text-accent">
-                <Layers className="h-3 w-3" />
-                {note.topic}
-              </span>
-              <span className="rounded-full border border-hairline bg-recessed px-2.5 py-0.5 text-ink-secondary">
-                {note.depth}
-              </span>
-              <span className="inline-flex items-center gap-1 text-ink-muted tabular-nums">
-                <Clock className="h-3 w-3" />
-                {note.date} · {note.readingTime}
-              </span>
-            </div>
-
-            <h1 className="font-serif text-3xl sm:text-5xl leading-[1.14] tracking-tight text-ink">
-              {note.title}
-            </h1>
-            {note.subtitle && (
-              <p className="mt-4 text-base sm:text-lg leading-relaxed text-ink-secondary">
-                {note.subtitle}
-              </p>
-            )}
-
-            <div className="mt-5 flex flex-wrap gap-1.5">
-              {note.tags.map((tag) => (
-                <span
-                  key={tag}
-                  className="rounded-md border border-hairline bg-surface px-2 py-0.5 font-mono text-[11px] text-ink-muted"
-                >
-                  #{tag}
-                </span>
-              ))}
-            </div>
-          </header>
-        </div>
-
-        {/* 3-Column Distill-inspired Layout */}
-        <div className="grid grid-cols-1 gap-8 xl:grid-cols-[200px_minmax(0,68ch)_240px]">
+      <article className="mx-auto max-w-[1400px] px-4 py-10 sm:px-6">
+        {/* 3-Column Balanced Grid: Left TOC | Widened Center Article | Right Telemetry & Related */}
+        <div className="grid grid-cols-1 gap-8 xl:grid-cols-[220px_minmax(0,1fr)_270px] xl:gap-10">
           {/* Sticky TOC (Left Column) */}
           <aside className="hidden xl:block">
             <div className="sticky top-24 space-y-3 border-l border-hairline pl-4">
               <div className="font-mono text-[10px] uppercase tracking-wider text-ink-muted">
                 On This Page
               </div>
-              <nav aria-label="文章目录" className="flex flex-col gap-2">
+              <nav aria-label="文章目录" className="flex max-h-[70vh] flex-col gap-2 overflow-y-auto pr-2">
                 {note.headings.map((h) => (
                   <a
                     key={h.id}
@@ -185,8 +149,52 @@ export default async function NoteDetailPage({
             </div>
           </aside>
 
-          {/* Main 68ch Reading Column */}
-          <div className="mx-auto w-full max-w-[68ch] min-w-0 xl:mx-0">
+          {/* Widened Center Reading Column */}
+          <div className="mx-auto w-full max-w-[860px] min-w-0">
+            <Link
+              href="/notes"
+              className="mb-7 inline-flex items-center gap-1.5 font-mono text-xs text-ink-muted hover:text-ink transition-colors"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+              返回深度笔记库
+            </Link>
+
+            <header className="mb-10 border-b border-hairline pb-8">
+              <div className="mb-4 flex flex-wrap items-center gap-2.5 font-mono text-xs">
+                <span className="inline-flex items-center gap-1 rounded-full border border-accent/30 bg-accent-soft px-2.5 py-0.5 text-accent">
+                  <Layers className="h-3 w-3" />
+                  {note.topic}
+                </span>
+                <span className="rounded-full border border-hairline bg-recessed px-2.5 py-0.5 text-ink-secondary">
+                  {note.depth}
+                </span>
+                <span className="inline-flex items-center gap-1 text-ink-muted tabular-nums">
+                  <Clock className="h-3 w-3" />
+                  {note.date} · {note.readingTime}
+                </span>
+              </div>
+
+              <h1 className="font-serif text-3xl sm:text-5xl leading-[1.14] tracking-tight text-ink">
+                {note.title}
+              </h1>
+              {note.subtitle && (
+                <p className="mt-4 text-base sm:text-lg leading-relaxed text-ink-secondary">
+                  {note.subtitle}
+                </p>
+              )}
+
+              <div className="mt-5 flex flex-wrap gap-1.5">
+                {note.tags.map((tag) => (
+                  <span
+                    key={tag}
+                    className="rounded-md border border-hairline bg-surface px-2 py-0.5 font-mono text-[11px] text-ink-muted"
+                  >
+                    #{tag}
+                  </span>
+                ))}
+              </div>
+            </header>
+
             <div className="prose-editorial">
               <CompiledMdx source={note.content} />
             </div>
@@ -228,8 +236,15 @@ export default async function NoteDetailPage({
             </nav>
           </div>
 
-          {/* Right Margin Track (Desktop Sidenotes float into this track) */}
-          <div className="hidden xl:block" aria-hidden="true" />
+          {/* Right Telemetry, Tags & Related Notes Rail */}
+          <NoteRightRail
+            topic={note.topic}
+            tags={note.tags}
+            readingTime={note.readingTime}
+            date={note.date}
+            headingCount={note.headings.length}
+            relatedNotes={relatedNotes}
+          />
         </div>
       </article>
     </>

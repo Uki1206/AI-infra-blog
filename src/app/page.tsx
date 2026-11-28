@@ -3,7 +3,6 @@ import { ArrowUpRight } from "lucide-react";
 import { KineticHero } from "@/components/kinetic-hero";
 import { HomeBento } from "@/components/home-bento";
 import { getAllNotes, getAllTopics } from "@/lib/notes";
-import { THOUGHTS } from "../../content/thoughts";
 
 const TOPIC_DESCRIPTIONS: Record<string, string> = {
   "Speculative Decoding": "EAGLE-3、P-EAGLE、DFlash 块扩散与 DSpark 半自回归",
@@ -26,7 +25,6 @@ export default function HomePage() {
     desc: TOPIC_DESCRIPTIONS[topic] ?? "体系化笔记与源码拆解",
   }));
 
-  const recentThoughts = THOUGHTS.slice(0, 3);
   const selectedNotes = notes.slice(0, 8);
 
   return (
@@ -42,7 +40,6 @@ export default function HomePage() {
         dflashNote={dflashNote}
         dsparkNote={dsparkNote}
         topicSummaries={topicSummaries}
-        recentThoughts={recentThoughts}
       />
 
       {/* Selected Notes Index */}

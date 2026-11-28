@@ -147,7 +147,7 @@ body {
   border-radius: inherit;
   padding: 1px;
   background: radial-gradient(
-    280px circle at var(--mouse-x, -999px) var(--mouse-y, -999px),
+    360px circle at var(--mouse-x, -999px) var(--mouse-y, -999px),
     var(--border-beam),
     transparent 65%
   );

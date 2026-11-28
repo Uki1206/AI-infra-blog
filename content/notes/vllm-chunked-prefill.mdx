@@ -55,7 +55,7 @@ Decode → Decode → [长时间卡顿] → Decode
 
 用户会感觉生成过程突然卡住，即：
 
-> **TPOT（Time Per Output Token）出现较大的延迟尖刺。**
+> <strong>TPOT（Time Per Output Token）出现较大的延迟尖刺。</strong>
 
 Chunked Prefill 就是为了解决长 Prefill 对 Decode 的干扰。
 
@@ -132,7 +132,7 @@ Prefill Chunk 3
 
 实现 Chunked Prefill 的关键是：
 
-> **Token Budget（Token 预算）**
+> <strong>Token Budget（Token 预算）</strong>
 
 调度器规定：
 
@@ -201,7 +201,7 @@ Token Budget = 1024
 
 vLLM V1 一个很重要的设计是：
 
-> **调度器不再严格区分 Prefill 和 Decode，而统一看成“这个请求本轮需要处理多少 Token”。**
+> <strong>调度器不再严格区分 Prefill 和 Decode，而统一看成“这个请求本轮需要处理多少 Token”。</strong>
 
 例如：
 
@@ -290,7 +290,7 @@ num_tokens = min(4000, 512)
 
 因此：
 
-> **Chunked Prefill 并不一定需要显式“先把 Prompt 切块”，而是调度时被剩余 Token Budget 自然截断形成 Chunk。**
+> <strong>Chunked Prefill 并不一定需要显式“先把 Prompt 切块”，而是调度时被剩余 Token Budget 自然截断形成 Chunk。</strong>
 
 ## 6. 如何记录 Prefill 进度？
 

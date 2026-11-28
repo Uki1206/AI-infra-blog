@@ -5,7 +5,7 @@ date: "2026-10-10"
 topic: "Quantization"
 tags: ["Quantization","Model Compression"]
 depth: "Deep Dive"
-readingTime: "36 min"
+readingTime: "37 min"
 featured: false
 summary: "学习目标：理解量化为什么能省显存、什么时候能加速；区分 W4A16、W8A8、KV Cache 量化；理解 GPTQ、AWQ、SmoothQuant 的思路；能够根据推理瓶颈选择量化方案。"
 ---
@@ -17,7 +17,7 @@ summary: "学习目标：理解量化为什么能省显存、什么时候能加�
 | 小节 | 主要内容 | 学完应该能回答 |
 | --- | --- | --- |
 | **1 量化基础** | INT8/INT4、scale/zero-point、量化粒度、PTQ/QAT | 浮点数如何变为低比特数？误差从哪里来？ |
-| **2 W8A8（SmoothQuant）** | Activation Outlier、等价变换、INT8 GEMM | 为什么激活比权重难量化？SmoothQuant 如何解决？ |
+| <strong>2 W8A8（SmoothQuant）</strong> | Activation Outlier、等价变换、INT8 GEMM | 为什么激活比权重难量化？SmoothQuant 如何解决？ |
 | **3 Weight-only INT4** | W4A16、GPTQ、AWQ、Marlin | GPTQ 和 AWQ 如何减少 4-bit 误差？ |
 | **4 KV Cache 量化** | FP8、INT4/INT2、KIVI、长上下文 | 为什么上下文越长，KV Cache 量化越重要？ |
 | **5 FP8 / NVFP4 / MXFP4** | 低比特浮点格式、硬件支持 | INT4 与 FP4 有何不同？Hopper/Blackwell 带来什么？ |
@@ -35,7 +35,7 @@ summary: "学习目标：理解量化为什么能省显存、什么时候能加�
 
 ### 1.1 为什么要量化？
 
-假设模型有 **70 亿（7B）个参数**，先只估算模型**权重本身**的存储：
+假设模型有 <strong>70 亿（7B）个参数</strong>，先只估算模型**权重本身**的存储：
 
 | 权重格式 | 单参数的理论位数 | 7B 权重的理论大小（十进制 GB） |
 | --- | ---: | ---: |
@@ -50,12 +50,12 @@ summary: "学习目标：理解量化为什么能省显存、什么时候能加�
 
 ### 1.2 最常见的线性量化公式
 
-**量化（float → integer）：**
+<strong>量化（float → integer）：</strong>
 $$
 q = \operatorname{clip}\left(\operatorname{round}\left(\frac{x}{s}\right)+z,\;q_{\min},\;q_{\max}\right)
 $$
 
-**反量化（integer → 近似的 float）：**
+<strong>反量化（integer → 近似的 float）：</strong>
 
 $$
 \hat{x}=s(q-z)
@@ -121,13 +121,13 @@ $$
 ```
 
 - **Per-tensor**：所有数用同一把尺子。为了容纳 `10.0`，scale 会变大，小数字容易被量化成 `0`。
-- **Per-group（每 4 个值一组）**：左边 4 个数使用更细的 scale，不再受右边 `10.0` 影响；右边仍可能损失精度。
+- <strong>Per-group（每 4 个值一组）</strong>：左边 4 个数使用更细的 scale，不再受右边 `10.0` 影响；右边仍可能损失精度。
 
 因此，**更细的粒度通常有助于减少量化误差，但并不是越细就一定越快**。通道/分组如何对应矩阵的维度，要看算法与 Kernel 的约定。
 
 ### 1.5 PTQ vs QAT：模型需要重新训练吗？
 
-**PTQ（Post-Training Quantization，训练后量化）**
+<strong>PTQ（Post-Training Quantization，训练后量化）</strong>
 
 ```text
 训练好的 FP16/BF16 模型
@@ -141,11 +141,11 @@ $$
 
 - 不用完整地重新训练模型。
 - GPTQ、AWQ、SmoothQuant 都属于这一大类。
-- **校准（Calibration）**：用能代表真实输入分布的样本，估计激活幅值、敏感通道或重建误差等统计量；并非所有 PTQ 都需要同样的校准步骤。
+- <strong>校准（Calibration）</strong>：用能代表真实输入分布的样本，估计激活幅值、敏感通道或重建误差等统计量；并非所有 PTQ 都需要同样的校准步骤。
 
-**QAT（Quantization-Aware Training，量化感知训练）**
+<strong>QAT（Quantization-Aware Training，量化感知训练）</strong>
 
-- 训练过程中使用**伪量化（Fake Quantization）**模拟低精度舍入的影响。
+- 训练过程中使用<strong>伪量化（Fake Quantization）</strong>模拟低精度舍入的影响。
 - 前向传播让模型“看到”量化误差，训练时再通过近似梯度（如 STE）更新高精度参数。
 - 通常需要额外训练成本，但可能在极低 bit 等高难度场景下带来更好的精度。
 
@@ -155,10 +155,10 @@ $$
 
 1. **舍入误差**：两个浮点数被映射到同一个整数刻度。
 2. **截断误差**：超过表示范围的数被 `clip` 到最大值/最小值。
-3. **异常值（Outlier）效应**：少数极大值迫使 scale 变粗，损失大量普通值的精度。
+3. <strong>异常值（Outlier）效应</strong>：少数极大值迫使 scale 变粗，损失大量普通值的精度。
 4. **误差累积与敏感度不同**：有的层/通道对输出影响更大，不能只看单个权重的平均误差。
 
-**记忆点：量化算法的核心往往不是“怎样取整”，而是“怎样让取整带来的输出误差更小”。**
+<strong>记忆点：量化算法的核心往往不是“怎样取整”，而是“怎样让取整带来的输出误差更小”。</strong>
 
 ---
 
@@ -295,7 +295,7 @@ $$
 \min_{\hat W}\|XW-X\hat W\|_F^2
 $$
 
-它使用**近似二阶信息（Hessian 相关信息）**，衡量量化扰动对输出误差的影响，并高效地对未量化权重做补偿。
+它使用<strong>近似二阶信息（Hessian 相关信息）</strong>，衡量量化扰动对输出误差的影响，并高效地对未量化权重做补偿。
 
 可以把 Hessian 的直觉理解为：**不同权重误差有多敏感、怎样互相影响**。在典型线性层的平方重建误差设定中，相关曲率信息和校准输入的相关性矩阵 $X^TX$ 密切相关。
 
@@ -358,7 +358,7 @@ AWQ（Activation-aware Weight Quantization）因此使用校准激活统计，�
 3. 如果反量化与矩阵乘法没有良好融合，可能出现额外访存/计算。
 4. Batch、Prefill/Decode 比例、模型层类型都会改变瓶颈。
 
-**一句话记忆：GPTQ/AWQ 解决“怎么量化”，Marlin 解决“怎么跑得快”。**
+<strong>一句话记忆：GPTQ/AWQ 解决“怎么量化”，Marlin 解决“怎么跑得快”。</strong>
 
 ---
 
@@ -388,10 +388,10 @@ $$
 
 **计算例子：**设 $L=32, B=1, T=8192, H_{kv}=8, D=128$。
 
-- **FP16（2 Byte）**：$2\times32\times1\times8192\times8\times128\times2=1,073,741,824$ Byte，约 **1 GiB**。
-- **FP8（1 Byte）**：主体数据约 **0.5 GiB**。
-- **INT4（0.5 Byte）**：主体数据约 **0.25 GiB**。
-- **INT2（0.25 Byte）**：主体数据约 **0.125 GiB**。
+- <strong>FP16（2 Byte）</strong>：$2\times32\times1\times8192\times8\times128\times2=1,073,741,824$ Byte，约 **1 GiB**。
+- <strong>FP8（1 Byte）</strong>：主体数据约 **0.5 GiB**。
+- <strong>INT4（0.5 Byte）</strong>：主体数据约 **0.25 GiB**。
+- <strong>INT2（0.25 Byte）</strong>：主体数据约 **0.125 GiB**。
 
 > 后三项是忽略 scale、额外缓冲、未量化残留和内存对齐的**理论估算**，不代表真实显存精确减少到这个数值。
 
@@ -417,7 +417,7 @@ KV 量化主要解决：     每个 KV 元素要占多少字节。
 - 比 INT2/INT4 更温和，通常更容易控制精度损失。
 - 需要配套 scale、写入时量化、读取时使用或反量化，以及支持它的 Attention Kernel。
 
-**别把“缓存占用减半”理解成“单 token 延迟一定减半”**：若 Kernel 没有充分融合低精度操作，量化和反量化的开销可能抵消部分收益。实际情况还与模型、上下文长度和硬件有关。
+<strong>别把“缓存占用减半”理解成“单 token 延迟一定减半”</strong>：若 Kernel 没有充分融合低精度操作，量化和反量化的开销可能抵消部分收益。实际情况还与模型、上下文长度和硬件有关。
 
 ### 4.4 INT2 / INT4 KV Cache 与 KIVI
 
@@ -425,8 +425,8 @@ KV 量化主要解决：     每个 KV 元素要占多少字节。
 
 **KIVI** 是一项针对 KV Cache 的 **2-bit PTQ** 研究，核心观察是 K 和 V 的统计分布不同，因此使用不同量化方式：
 
-- **K（Key）**：采用 **Per-channel** 思路。
-- **V（Value）**：采用 **Per-token** 思路。
+- <strong>K（Key）</strong>：采用 **Per-channel** 思路。
+- <strong>V（Value）</strong>：采用 **Per-token** 思路。
 
 直觉理解：**不同的数据维度有不同的异常值分布，不能把同一把量化尺子硬套给 K 和 V。**
 
@@ -441,7 +441,7 @@ KIVI 还会保留一部分近期未量化缓存等工程处理。**理解论文�
 | INT4 | 更高压缩比 | 依赖更复杂的量化粒度、Kernel 与精度验证 |
 | INT2 | 非常高的压缩比 | 误差与实现挑战更大，不宜直接假设通用适用 |
 
-**一句话记忆：权重量化缓解“模型太大”，KV Cache 量化缓解“上下文/并发太大”。**
+<strong>一句话记忆：权重量化缓解“模型太大”，KV Cache 量化缓解“上下文/并发太大”。</strong>
 
 ---
 
@@ -450,7 +450,7 @@ KIVI 还会保留一部分近期未量化缓存等工程处理。**理解论文�
 ### 5.1 INT8 和 FP8 都是 8 bit，为什么不一样？
 
 - **INT8**：8 个 bit 主要编码整数；通常依靠外部 **scale / zero-point** 将整数映射回浮点数。
-- **FP8**：8 个 bit 自身分成 **符号位（S）、指数位（E）、尾数位（M）**，具有浮点的非均匀刻度；工程上通常仍需配合 scale。
+- **FP8**：8 个 bit 自身分成 <strong>符号位（S）、指数位（E）、尾数位（M）</strong>，具有浮点的非均匀刻度；工程上通常仍需配合 scale。
 
 浮点数的直觉：**指数决定量级，尾数决定同一量级附近刻得有多细**。
 
@@ -467,9 +467,9 @@ KIVI 还会保留一部分近期未量化缓存等工程处理。**理解论文�
 
 低比特要真正提速，除了数据格式，还要有硬件提供的矩阵乘法支持：
 
-- **Hopper（如 H100）**：FP8 Tensor Core 是重点能力之一。
+- <strong>Hopper（如 H100）</strong>：FP8 Tensor Core 是重点能力之一。
 - **Ada / Blackwell 等新架构**：也有各自的 FP8 能力和生态支持。
-- **Ampere（如 A100）**：没有 Hopper 那样的原生 FP8 Tensor Core 路径，但某些框架可以通过转换等方式实现**FP8 权重存储**，不能把这与原生 FP8 W8A8 计算画等号。
+- <strong>Ampere（如 A100）</strong>：没有 Hopper 那样的原生 FP8 Tensor Core 路径，但某些框架可以通过转换等方式实现**FP8 权重存储**，不能把这与原生 FP8 W8A8 计算画等号。
 
 **结论：格式能存下来 ≠ 硬件能原生高速算 ≠ 某个框架版本已经支持。**
 
@@ -508,7 +508,7 @@ $$
 
 **不要混淆：**
 
-- **INT4（GPTQ/AWQ）**：常见的是 **W4A16**，主要压缩权重。
+- <strong>INT4（GPTQ/AWQ）</strong>：常见的是 **W4A16**，主要压缩权重。
 - **NVFP4**：浮点 4-bit 格式及其缩放方案，可以用于支持它的更广泛低精度计算路径；是否为 W4A4、W4A16 要看具体实现。
 - **FP8 KV Cache**：量化的是缓存，不代表模型权重自动变成 FP8。
 
@@ -610,10 +610,10 @@ print("Per-group  MAE: ", (x - b).abs().mean().item())
 
 ### 6.5 新手推荐的练习顺序
 
-- **实验 A（必做）**：完成上面的 Per-tensor vs Per-group 量化模拟，观察 outlier 对误差的影响。
-- **实验 B（推荐）**：用同一模型对比 BF16/FP16 KV Cache 和 FP8 KV Cache，固定上下文、batch 和输出长度，记录显存与延迟。
-- **实验 C（进阶）**：找一份与硬件、vLLM 版本匹配的 GPTQ 或 AWQ 权重，对照未量化模型测试质量与吞吐。
-- **实验 D（选做）**：阅读 vLLM 量化 Linear Layer 的后端选择与 Kernel 调用链，搞清楚量化元数据、解包、反量化和 GEMM 在哪里发生。
+- <strong>实验 A（必做）</strong>：完成上面的 Per-tensor vs Per-group 量化模拟，观察 outlier 对误差的影响。
+- <strong>实验 B（推荐）</strong>：用同一模型对比 BF16/FP16 KV Cache 和 FP8 KV Cache，固定上下文、batch 和输出长度，记录显存与延迟。
+- <strong>实验 C（进阶）</strong>：找一份与硬件、vLLM 版本匹配的 GPTQ 或 AWQ 权重，对照未量化模型测试质量与吞吐。
+- <strong>实验 D（选做）</strong>：阅读 vLLM 量化 Linear Layer 的后端选择与 Kernel 调用链，搞清楚量化元数据、解包、反量化和 GEMM 在哪里发生。
 
 ---
 
@@ -652,11 +652,11 @@ A：它们的**编码方式、数值范围、精度特性、缩放策略和对�
 ## 进一步阅读（按学习顺序，不需要一次读完）
 
 1. **vLLM 官方量化文档**：支持哪些方案、怎样部署、硬件兼容性。[https://docs.vllm.ai/en/stable/features/quantization/](https://docs.vllm.ai/en/stable/features/quantization/)
-2. **SmoothQuant（ICML 2023）**：先看摘要、动机图和等价缩放。[https://proceedings.mlr.press/v202/xiao23c.html](https://proceedings.mlr.press/v202/xiao23c.html)
+2. <strong>SmoothQuant（ICML 2023）</strong>：先看摘要、动机图和等价缩放。[https://proceedings.mlr.press/v202/xiao23c.html](https://proceedings.mlr.press/v202/xiao23c.html)
 3. **AWQ 原论文**：重点看为什么要观察 Activation、怎样保护显著通道。[https://arxiv.org/abs/2306.00978](https://arxiv.org/abs/2306.00978)
 4. **GPTQ 原论文**：重点读方法总览和误差补偿的直觉，二阶推导可以留到第二轮。[https://arxiv.org/abs/2210.17323](https://arxiv.org/abs/2210.17323)
-5. **KIVI（ICML 2024）**：重点看 K Per-channel、V Per-token 的原因。[https://proceedings.mlr.press/v235/liu24bz.html](https://proceedings.mlr.press/v235/liu24bz.html)
-6. **vLLM FP8 KV Cache 技术文章（2026）**：了解实际运行中的性能与精度测试。[https://vllm.ai/blog/2026-04-22-fp8-kvcache](https://vllm.ai/blog/2026-04-22-fp8-kvcache)
+5. <strong>KIVI（ICML 2024）</strong>：重点看 K Per-channel、V Per-token 的原因。[https://proceedings.mlr.press/v235/liu24bz.html](https://proceedings.mlr.press/v235/liu24bz.html)
+6. <strong>vLLM FP8 KV Cache 技术文章（2026）</strong>：了解实际运行中的性能与精度测试。[https://vllm.ai/blog/2026-04-22-fp8-kvcache](https://vllm.ai/blog/2026-04-22-fp8-kvcache)
 7. **NVIDIA NVFP4 技术介绍**：了解 E2M1、16-value blocks 与分层缩放。[https://developer.nvidia.com/blog/introducing-nvfp4-for-efficient-and-accurate-low-precision-inference](https://developer.nvidia.com/blog/introducing-nvfp4-for-efficient-and-accurate-low-precision-inference)
 
 > **本章结束时的判断标准**：不用背每篇论文的公式，但你应当能解释：**量化对象是什么、为什么能省显存/可能加速、精度误差从哪里来、适合怎样的推理负载，以及部署时依赖哪些 GPU/Kernel 能力。**

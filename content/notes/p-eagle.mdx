@@ -1,6 +1,6 @@
 ---
 title: "5.P-EAGLE"
-subtitle: "一句话核心直觉：EAGLE-3 虽然准，但每次生成 K 个草稿 Token 仍需串行跑 K 遍小模型；P-EAGLE（Parallel-Drafting EAGLE）在缺失的未来位置上直接填入了两个可学习的“占位符向量”，让小模型只跑 1 遍前向传播就能同时吐出全部 K 个..."
+subtitle: "一句话核心直觉：EAGLE-3 虽然准，但每次生成 K 个草稿 Token 仍需串行跑 K 遍小模型；P-EAGLE（Parallel-Drafting EAGLE）在缺失的未来位置上直接填入了两个<strong>可学习的“占位符向量”</strong>，让小模型只跑 1 ..."
 date: "2026-11-19"
 topic: "Speculative Decoding"
 tags: ["EAGLE","Speculative Decoding","LLM Inference"]
@@ -8,11 +8,11 @@ depth: "Architecture"
 readingTime: "11 min"
 featured: false
 coverImage: "/images/notes/image-20261118154641108.png"
-summary: "一句话核心直觉：EAGLE-3 虽然准，但每次生成 K 个草稿 Token 仍需串行跑 K 遍小模型；P-EAGLE（Parallel-Drafting EAGLE）在缺失的未来位置上直接填入了两个可学习的“占位符向量”，让小模型只跑 1 遍前向传播就能同时吐出全部 K 个..."
+summary: "一句话核心直觉：EAGLE-3 虽然准，但每次生成 K 个草稿 Token 仍需串行跑 K 遍小模型；P-EAGLE（Parallel-Drafting EAGLE）在缺失的未来位置上直接填入了两个<strong>可学习的“占位符向量”</strong>，让小模型只跑 1 ..."
 ---
 # P-EAGLE 学习笔记：用“占位符”消灭串行等待，实现单步并行起草
 
-> **一句话核心直觉**：EAGLE-3 虽然准，但每次生成 $K$ 个草稿 Token 仍需**串行跑 $K$ 遍**小模型；P-EAGLE（Parallel-Drafting EAGLE）在缺失的未来位置上直接填入了两个**可学习的“占位符向量”**，让小模型**只跑 1 遍前向传播**就能同时吐出全部 $K$ 个草稿 Token。   
+> **一句话核心直觉**：EAGLE-3 虽然准，但每次生成 $K$ 个草稿 Token 仍需**串行跑 $K$ 遍**小模型；P-EAGLE（Parallel-Drafting EAGLE）在缺失的未来位置上直接填入了两个<strong>可学习的“占位符向量”</strong>，让小模型**只跑 1 遍前向传播**就能同时吐出全部 $K$ 个草稿 Token。   
 
 
 ---
@@ -44,12 +44,12 @@ EAGLE-3 串行起草（生成 4 个草稿需要跑 4 遍 Draft Model）：
 1. 上一步刚猜出来的词向量：`emb(t1)`
 2. 上一步刚算出来的隐状态：`a1`
 
-P-EAGLE 的解法非常大胆：**既然不知道，那就干脆不等了！直接造两个“空白占位符（Placeholder）”，让模型在训练中自己学会怎么看懂这两个占位符：**   
+P-EAGLE 的解法非常大胆：<strong>既然不知道，那就干脆不等了！直接造两个“空白占位符（Placeholder）”，让模型在训练中自己学会怎么看懂这两个占位符：</strong>   
 
 1. **`emb(mask)`（可学习的掩码词嵌入）**   
    - 用来顶替未知的 `emb(t1), emb(t2)...`。   
-   - 它的语义就是告诉模型：**“我前面那个词还没生成出来，现在是个空位，你直接结合上下文往后猜就行。”**
-   - *细节*：训练时必须**解冻（Unfreeze）词嵌入层**，否则这个 `[MASK]` 词的原始向量是随机废值，没法学出有效含义。   
+   - 它的语义就是告诉模型：<strong>“我前面那个词还没生成出来，现在是个空位，你直接结合上下文往后猜就行。”</strong>
+   - *细节*：训练时必须<strong>解冻（Unfreeze）词嵌入层</strong>，否则这个 `[MASK]` 词的原始向量是随机废值，没法学出有效含义。   
 2. **`h_shared`（可学习的共享隐状态）**   
    - 用来顶替缺失的隐状态 `a1, a2...`，而且**所有未来位置（Pos 2 ~ Pos K）共用同一个向量 `h_shared`**。   
 
@@ -92,7 +92,7 @@ Drafter 直接把未来 $K$ 个位置（图中 `Pos 1` 到 `Pos 4`）排成一�
 
 仔细看图，`Pos 2` 到 `Pos 4` 输入的都是 `[emb(mask) ; h_shared]`，为什么模型不会在三个位置输出完全相同的词？
 
-答案在于 **位置编码（RoPE）** 和 **因果注意力掩码（Causal Attention Mask）**：   
+答案在于 <strong>位置编码（RoPE）</strong> 和 <strong>因果注意力掩码（Causal Attention Mask）</strong>：   
 
 - 每个位置在序列中的 **Position ID** 不同（分别是 $p+1, p+2, p+3$），RoPE 旋转角度天然不同；
 - 在注意力视野上，`Pos 3` 能看到 `Pos 1` 和 `Pos 2` 的内部激活值，而 `Pos 2` 只能看到 `Pos 1`。
@@ -115,7 +115,7 @@ Drafter 直接把未来 $K$ 个位置（图中 `Pos 1` 到 `Pos 4`）排成一�
 
 $$n \times K = 8192 \times 8 = 65,536\text{ 个位置}$$
 
-注意力矩阵大小则是 $(nK)^2$，直接算会瞬间 **OOM（显存溢出）** 且构造 Mask 极慢。P-EAGLE 用两招解决了长文本训练难题：   
+注意力矩阵大小则是 $(nK)^2$，直接算会瞬间 <strong>OOM（显存溢出）</strong> 且构造 Mask 极慢。P-EAGLE 用两招解决了长文本训练难题：   
 
 ```
 训练注意力视野规则（以锚点位置 i 为例）：
@@ -126,10 +126,10 @@ $$n \times K = 8192 \times 8 = 65,536\text{ 个位置}$$
   Depth 2 (往后猜2步):                      └── [Pos3_at_t2] (能看 t0~t2 + 自己这条分支的 Pos2)
 ```
 
-1. **分摊式掩码构造（Amortized Mask Construction）**
+1. <strong>分摊式掩码构造（Amortized Mask Construction）</strong>
    - 观察发现，无论训练文本多长，左上角的局部注意力掩码规律是**完全固定、位置无关的**。
    - P-EAGLE 只在训练初始化时预先生成一张最大长度的 Big Mask，每次训练直接通过张量切片 `big_mask[:n*K, :n*K]` 零拷贝截取使用，把数据加载耗时直接压低了 **40 多倍**。   
-2. **序列分块训练（Sequence Partitioning）**
+2. <strong>序列分块训练（Sequence Partitioning）</strong>
    - 把 $n \times K$ 的超长序列沿序列维度切成若干连续小块（Chunks），保持跨块注意力依赖，逐块前向/反向传播并**累加梯度**，彻底消除了长上下文训练的显存瓶颈。
 
 

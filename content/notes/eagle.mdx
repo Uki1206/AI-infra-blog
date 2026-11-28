@@ -1,16 +1,16 @@
 ---
 title: "EAGLE 核心原理与推理流程"
-subtitle: "EAGLE（Extrapolation Algorithm for Greater Language-model Efficiency）是一种高效投机采样（Speculative Decoding）框架。它的核心突破在于：放弃直接在离散的 Token 层面做草稿预测，转而将..."
+subtitle: "EAGLE（Extrapolation Algorithm for Greater Language-model Efficiency）是一种高效投机采样（Speculative Decoding）框架。它的核心突破在于：<strong>放弃直接在离散的 Token 层面做..."
 date: "2026-11-18"
 topic: "Speculative Decoding"
 tags: ["EAGLE","Speculative Decoding","LLM Inference"]
 depth: "Architecture"
-readingTime: "20 min"
+readingTime: "21 min"
 featured: false
 coverImage: "/images/notes/image-20261117144032877.png"
-summary: "EAGLE（Extrapolation Algorithm for Greater Language-model Efficiency）是一种高效投机采样（Speculative Decoding）框架。它的核心突破在于：放弃直接在离散的 Token 层面做草稿预测，转而将..."
+summary: "EAGLE（Extrapolation Algorithm for Greater Language-model Efficiency）是一种高效投机采样（Speculative Decoding）框架。它的核心突破在于：<strong>放弃直接在离散的 Token 层面做..."
 ---
-**EAGLE**（Extrapolation Algorithm for Greater Language-model Efficiency）是一种高效投机采样（Speculative Decoding）框架。它的核心突破在于：**放弃直接在离散的 Token 层面做草稿预测，转而将轻量级自回归放在连续的 Feature（隐状态特征）层面进行，并通过拼接“错位一格的 Token Embedding”来消除采样不确定性。**
+**EAGLE**（Extrapolation Algorithm for Greater Language-model Efficiency）是一种高效投机采样（Speculative Decoding）框架。它的核心突破在于：<strong>放弃直接在离散的 Token 层面做草稿预测，转而将轻量级自回归放在连续的 Feature（隐状态特征）层面进行，并通过拼接“错位一格的 Token Embedding”来消除采样不确定性。</strong>
 
 
 
@@ -35,10 +35,10 @@ $$
 
 | **输入分量**                           | **物理含义**                                     | **解决的核心痛点**                                           |
 | -------------------------------------- | ------------------------------------------------ | ------------------------------------------------------------ |
-| **$f_1$（已有 Feature）**              | Target Model 对历史上下文提取的高维语义表征      | 相比单纯的浅层词向量，Feature 蕴含了大模型深层的上下文理解，**大幅降低单层轻量网络的拟合难度**。 |
-| **$e_2$（下一个 Token 的 Embedding）** | 已经通过采样确定下来的第 2 个词（$t_2$）的词向量 | **消除采样不确定性**。$f_1$ 经过 LM Head 后输出的是概率分布（下一个词有多种可能）；只有明确告知 Draft Model 最终选中了 $t_2$，才能准确推演出后续特征 $\hat{f}_2$。 |
+| <strong>$f_1$（已有 Feature）</strong>              | Target Model 对历史上下文提取的高维语义表征      | 相比单纯的浅层词向量，Feature 蕴含了大模型深层的上下文理解，**大幅降低单层轻量网络的拟合难度**。 |
+| <strong>$e_2$（下一个 Token 的 Embedding）</strong> | 已经通过采样确定下来的第 2 个词（$t_2$）的词向量 | **消除采样不确定性**。$f_1$ 经过 LM Head 后输出的是概率分布（下一个词有多种可能）；只有明确告知 Draft Model 最终选中了 $t_2$，才能准确推演出后续特征 $\hat{f}_2$。 |
 
-> **关键区分（训练 vs. 推理）**：
+> <strong>关键区分（训练 vs. 推理）</strong>：
 >
 > - **训练阶段**：完整句子的真实特征 $f_1, f_2, f_3$ 可通过 Target Transformer 一次性并行算出，真实的 $f_2$ 作为监督信号（Ground Truth）用于计算特征回归损失。   
 > - **推理阶段**：真实的 $f_2$ 尚未计算；若把 $e_2$ 送入几十层的 Target Transformer 计算真实 $f_2$，就会退化为高开销的逐词自回归。因此推理时必须借用已算好的 $f_1$ 作为“跳板”，由仅 1 层的 Draft Model 快速外推出近似特征 $\hat{f}_2$。   
@@ -58,8 +58,8 @@ EAGLE 能够在严格保证输出分布与原模型完全一致（数学无损�
 
 | **计算阶段**                 | **执行模型**                           | **计算方式与开销特征**                                       |
 | ---------------------------- | -------------------------------------- | ------------------------------------------------------------ |
-| **草稿生成（Drafting）**     | **Draft Model**（仅 1 层 Transformer） | 参数量极小（通常仅为 Target LLM 的 1%~2%），显存搬运开销几乎可忽略；串行推演 $3 \sim 5$ 步的总耗时远小于 Target LLM 跑 1 步。 |
-| **并行验证（Verification）** | **Target LLM**（完整大模型）           | **单次前向传播**同时验证整棵草稿树，一次访存即可验收多个连续正确的 Token。 |
+| <strong>草稿生成（Drafting）</strong>     | **Draft Model**（仅 1 层 Transformer） | 参数量极小（通常仅为 Target LLM 的 1%~2%），显存搬运开销几乎可忽略；串行推演 $3 \sim 5$ 步的总耗时远小于 Target LLM 跑 1 步。 |
+| <strong>并行验证（Verification）</strong> | **Target LLM**（完整大模型）           | **单次前向传播**同时验证整棵草稿树，一次访存即可验收多个连续正确的 Token。 |
 
 ### 3. 效率账：特征级外推带来的高接收率（Acceptance Rate）
 
@@ -102,7 +102,7 @@ Draft Model 接收错位拼接序列，利用 KV Cache 增量推理：
   - 位置 1：$[f_{\text{how}} ; e_{\text{can}}]$（对齐历史上下文）   
   - 位置 2：$[f_{\text{can}} ; e_{\text{I}}]$（融合刚采样出的 `"I"` 的词向量）   
 - **特征预测**：经过 `Auto-regression Head`，输出 `"I"` 对应的预测特征 $\hat{f}_{\text{I}}$。   
-- **多路采样（Tree Drafting）**：将 $\hat{f}_{\text{I}}$ 送入共享的 LM Head，进行 **Top-k 采样（Sampling multiple times）**，生成多个候选分支，例如 **`"make"`** 和 **`"help"`**。   
+- <strong>多路采样（Tree Drafting）</strong>：将 $\hat{f}_{\text{I}}$ 送入共享的 LM Head，进行 <strong>Top-k 采样（Sampling multiple times）</strong>，生成多个候选分支，例如 **`"make"`** 和 **`"help"`**。   
 
 #### 阶段 2：Draft Model 第 2 步预测（`Draft Forward 2` —— 草稿树展开）
 
@@ -137,7 +137,7 @@ Draft Model 接收错位拼接序列，利用 KV Cache 增量推理：
 
 ## 四、 演进与扩展：EAGLE-2 与 EAGLE-3 
 
-EAGLE 系列的三代演进遵循一条非常清晰的优化主线：**EAGLE-1 解决“特征级自回归”架构问题 $\rightarrow$ EAGLE-2 解决“推理时草稿树形状僵化”问题 $\rightarrow$ EAGLE-3 解决“训练目标受限与多步误差累积”问题**。
+EAGLE 系列的三代演进遵循一条非常清晰的优化主线：<strong>EAGLE-1 解决“特征级自回归”架构问题 $\rightarrow$ EAGLE-2 解决“推理时草稿树形状僵化”问题 $\rightarrow$ EAGLE-3 解决“训练目标受限与多步误差累积”问题</strong>。
 
 ### 1. EAGLE-2：动态草稿树（推理期无损提速，无需重新训练）
 
@@ -147,14 +147,14 @@ EAGLE 系列的三代演进遵循一条非常清晰的优化主线：**EAGLE-1 �
 
 - **核心发现**：
 
-  作者发现 EAGLE 的 Draft Model **置信度校准极好（Well-calibrated）**——小模型给出的 Token 预测概率，与 Target LLM 最终接收该 Token 的真实概率高度正相关。
+  作者发现 EAGLE 的 Draft Model <strong>置信度校准极好（Well-calibrated）</strong>——小模型给出的 Token 预测概率，与 Target LLM 最终接收该 Token 的真实概率高度正相关。
 
-- **核心改进（Context-Aware Dynamic Draft Tree）**：
+- <strong>核心改进（Context-Aware Dynamic Draft Tree）</strong>：
 
-  1. **动态扩展（Expand）**：每一层不再对每个父节点盲目取局部 Top-k，而是计算整棵树当前所有叶子节点的**全局累积概率**，只挑全局概率最高的 Top-k 个节点继续向下分叉（高置信路径自动长得很深，低置信分支提前终止）。
-  2. **全局重排剪枝（Rerank）**：整棵树展开完毕后，把所有候选节点按**路径累积概率**从高到低重新排序，只截取前 $M$ 个最高价值的节点送入 Target LLM 验证。
+  1. <strong>动态扩展（Expand）</strong>：每一层不再对每个父节点盲目取局部 Top-k，而是计算整棵树当前所有叶子节点的**全局累积概率**，只挑全局概率最高的 Top-k 个节点继续向下分叉（高置信路径自动长得很深，低置信分支提前终止）。
+  2. <strong>全局重排剪枝（Rerank）</strong>：整棵树展开完毕后，把所有候选节点按**路径累积概率**从高到低重新排序，只截取前 $M$ 个最高价值的节点送入 Target LLM 验证。
 
-- **实际效果**：**完全复用 EAGLE-1 的权重（零训练成本）**，在相同验证预算下平均接收长度显著提升，推理速度相比 EAGLE-1 再提升 **20% ~ 40%**。
+- **实际效果**：<strong>完全复用 EAGLE-1 的权重（零训练成本）</strong>，在相同验证预算下平均接收长度显著提升，推理速度相比 EAGLE-1 再提升 **20% ~ 40%**。
 
 ### 2. （重点）EAGLE-3：多层特征融合与训练范式重构（释放 Scaling 潜力）
 
@@ -167,9 +167,9 @@ EAGLE 系列的三代演进遵循一条非常清晰的优化主线：**EAGLE-1 �
 
 - **核心改进**：
 
-  1. **放弃特征预测，回归直接 Token 预测**：**移除特征回归损失（Feature L1 Loss）**，不再要求小模型输出去逼近大模型的特征 $f$，而是直接用交叉熵损失（Cross-Entropy / KL）预测下一个 Token 的概率分布；多步展开时，直接传递小模型**自身的隐状态 $h_t$**（而不是预测特征 $\hat{f}_t$）。
-  2. **多层特征融合（Multi-layer Feature Fusion）**：不再只取 Target LLM 的最后一层特征，而是提取大模型的浅层、中层、深层（Low / Mid / High）多组特征拼接后降维融合，为小模型提供更立体的上下文依据。
-  3. **Training-Time Test（训练时模拟多步测试）**：在训练阶段就模拟推理时的多步串行展开——第 1 步用 Target 的融合特征，第 2、3 步直接把小模型自己前一步算出的隐状态 $h_t$ 喂给下一步，从而在训练期就学会对抗多步误差累积（消除 Exposure Bias）。
+  1. **放弃特征预测，回归直接 Token 预测**：<strong>移除特征回归损失（Feature L1 Loss）</strong>，不再要求小模型输出去逼近大模型的特征 $f$，而是直接用交叉熵损失（Cross-Entropy / KL）预测下一个 Token 的概率分布；多步展开时，直接传递小模型**自身的隐状态 $h_t$**（而不是预测特征 $\hat{f}_t$）。
+  2. <strong>多层特征融合（Multi-layer Feature Fusion）</strong>：不再只取 Target LLM 的最后一层特征，而是提取大模型的浅层、中层、深层（Low / Mid / High）多组特征拼接后降维融合，为小模型提供更立体的上下文依据。
+  3. <strong>Training-Time Test（训练时模拟多步测试）</strong>：在训练阶段就模拟推理时的多步串行展开——第 1 步用 Target 的融合特征，第 2、3 步直接把小模型自己前一步算出的隐状态 $h_t$ 喂给下一步，从而在训练期就学会对抗多步误差累积（消除 Exposure Bias）。
 
 - **实际效果**：打破了草稿模型的数据 Scaling 瓶颈（训练数据越多、模型越强），端到端加速比进一步提升至 **5x ~ 6.5x**（比 EAGLE-2 再快约 **1.4x**）。
 
@@ -188,7 +188,7 @@ EAGLE 系列的三代演进遵循一条非常清晰的优化主线：**EAGLE-1 �
 
 ## 五、 方案对比：EAGLE vs 传统投机采样 vs Medusa
 
-| **对比维度**          | **传统 Speculative Decoding**           | **Medusa（美杜莎）**                       | **EAGLE**                                                |
+| **对比维度**          | **传统 Speculative Decoding**           | <strong>Medusa（美杜莎）</strong>                       | **EAGLE**                                                |
 | --------------------- | --------------------------------------- | ------------------------------------------ | -------------------------------------------------------- |
 | **草稿生成机制**      | 独立小模型自回归预测 Token              | 在原模型顶部挂载多个并行解码头（非自回归） | **轻量级单层头在 Feature 层面做自回归**                  |
 | **草稿 Token 间依赖** | 有依赖（逐词生成）                      | **无依赖**（各头独立预测，易出现语法冲突） | **有依赖**（通过错位拼接保留严格的前后文因果）           |
@@ -203,8 +203,8 @@ EAGLE 系列的三代演进遵循一条非常清晰的优化主线：**EAGLE-1 �
 
 
 ## 快速复盘(EAGLE-1)
-EAGLE-1 的核心突破在于将传统投机解码的**“词元级（Token-level）自回归”升级为“特征级（Feature-level）自回归”**，通过仅包含 **1 层 Transformer Decoder** 的极轻量草稿网络，直接外推预测 Target 大模型在 `LM Head` 之前的连续隐状态特征，从而以极低计算开销获得远超常规独立小模型的草稿准确率。具体而言，为解决大模型在随机采样下下一步输出不确定的难题，EAGLE-1 创新性地采用**特征与错位词嵌入拼接**（将当前特征 $f_t$ 与已采样出的下一步词嵌入 $e_{t+1}$ 拼接降维）作为输入，把确定的采样结果注入下一步的特征推演中，并在冻结大模型 `Embedding` 与 `LM Head` 的前提下，联合使用**特征回归损失（Smooth L1）与词表交叉熵损失**进行训练；同时在推理阶段引入**静态树状起草（Static Draft Tree）**与 **Tree Attention 机制**，单轮生成多条候选路径并交由**大模型一次性并行验证**，奠定了整个 EAGLE 家族高效加速的架构基石。
+EAGLE-1 的核心突破在于将传统投机解码的<strong>“词元级（Token-level）自回归”升级为“特征级（Feature-level）自回归”</strong>，通过仅包含 **1 层 Transformer Decoder** 的极轻量草稿网络，直接外推预测 Target 大模型在 `LM Head` 之前的连续隐状态特征，从而以极低计算开销获得远超常规独立小模型的草稿准确率。具体而言，为解决大模型在随机采样下下一步输出不确定的难题，EAGLE-1 创新性地采用**特征与错位词嵌入拼接**（将当前特征 $f_t$ 与已采样出的下一步词嵌入 $e_{t+1}$ 拼接降维）作为输入，把确定的采样结果注入下一步的特征推演中，并在冻结大模型 `Embedding` 与 `LM Head` 的前提下，联合使用<strong>特征回归损失（Smooth L1）与词表交叉熵损失</strong>进行训练；同时在推理阶段引入<strong>静态树状起草（Static Draft Tree）</strong>与 **Tree Attention 机制**，单轮生成多条候选路径并交由**大模型一次性并行验证**，奠定了整个 EAGLE 家族高效加速的架构基石。
 
 ## 快速复盘(EAGLE-3)
 
-EAGLE-3 的核心突破在于彻底废除了前两代“强迫 1 层草稿模型一维不差拟合大模型隐状态”的特征回归损失，转而**直接对齐最终的 Token 概率分布**（只要能预测对token就行，不需要非得去拟合大模型的隐状态），从而解放了小模型的参数容量并首次在投机解码上解锁了训练数据量的 **Scaling Law**。具体而言，它在输入端不再局限于 Target 模型的最后一层，而是抽取并融合其**浅、中、深三层隐状态特征**（经全连接层降维为融合特征 $g$）以兼顾局部语法与全局语义；同时为解决连猜多步时的误差滚雪球问题（Exposure Bias），EAGLE-3 引入**训练时测试模拟（Training-Time Test）**，利用定制注意力掩码在单次前向训练中展开多步推演，让小模型提前适应“带着自己上一步算出的带误差隐状态 $a$ 继续往后猜”的真实推理状态。在推理与工程落地上，它完整沿用了 EAGLE-2 的**动态置信度草稿树（Dynamic Draft Tree）**，并结合 Draft 高频小词表映射（`d2t`）与 **On-Policy 自蒸馏训练数据**，在大幅削减 `LM Head` 计算开销的同时实现了平均接受长度的持续跃升。
+EAGLE-3 的核心突破在于彻底废除了前两代“强迫 1 层草稿模型一维不差拟合大模型隐状态”的特征回归损失，转而**直接对齐最终的 Token 概率分布**（只要能预测对token就行，不需要非得去拟合大模型的隐状态），从而解放了小模型的参数容量并首次在投机解码上解锁了训练数据量的 **Scaling Law**。具体而言，它在输入端不再局限于 Target 模型的最后一层，而是抽取并融合其**浅、中、深三层隐状态特征**（经全连接层降维为融合特征 $g$）以兼顾局部语法与全局语义；同时为解决连猜多步时的误差滚雪球问题（Exposure Bias），EAGLE-3 引入<strong>训练时测试模拟（Training-Time Test）</strong>，利用定制注意力掩码在单次前向训练中展开多步推演，让小模型提前适应“带着自己上一步算出的带误差隐状态 $a$ 继续往后猜”的真实推理状态。在推理与工程落地上，它完整沿用了 EAGLE-2 的<strong>动态置信度草稿树（Dynamic Draft Tree）</strong>，并结合 Draft 高频小词表映射（`d2t`）与 **On-Policy 自蒸馏训练数据**，在大幅削减 `LM Head` 计算开销的同时实现了平均接受长度的持续跃升。

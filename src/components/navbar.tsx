@@ -11,8 +11,7 @@ import { cn } from "@/lib/utils";
 const NAV_ITEMS = [
   { href: "/", label: "首页" },
   { href: "/notes", label: "深度笔记" },
-  { href: "/thoughts", label: "思考流" },
-  { href: "/lab", label: "实验室" },
+  { href: "/interview", label: "面试题库" },
   { href: "/about", label: "关于" },
 ];
 

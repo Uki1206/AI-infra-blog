@@ -6,7 +6,6 @@ import { Footer } from "@/components/footer";
 import { CommandPalette, type SearchEntry } from "@/components/command-palette";
 import { CursorAura } from "@/components/cursor-aura";
 import { getAllNotes } from "@/lib/notes";
-import { THOUGHTS } from "../../content/thoughts";
 import "./globals.css";
 
 const instrumentSerif = Instrument_Serif({
@@ -28,11 +27,11 @@ const jetbrainsMono = JetBrains_Mono({
 
 export const metadata: Metadata = {
   title: {
-    default: "INFRA.LOG — AI Infrastructure Notes & Interactive Lab",
+    default: "INFRA.LOG — AI Infrastructure Notes & Prep",
     template: "%s | INFRA.LOG",
   },
   description:
-    "个人 AI Infra 学习笔记与交互式实验台：聚焦 GPU 架构、Triton/CUDA 算子优化、LLM 推理引擎与分布式集合通信。",
+    "个人 AI Infra 学习笔记与面试专题库：聚焦投机解码、vLLM 推理引擎、模型量化、算子优化与分布式训练。",
 };
 
 const FOUC_PREVENTION_SCRIPT = `try{var m=document.querySelector('meta[name="color-scheme"]');var v=localStorage.getItem("color-scheme");if(m)m.content=v==="light"||v==="dark"?v:"light dark";}catch(e){}`;
@@ -53,27 +52,19 @@ export default function RootLayout({
       href: `/notes/${n.slug}`,
       badge: n.topic,
     })),
-    ...THOUGHTS.map((t) => ({
-      id: `thought-${t.id}`,
-      type: "thought" as const,
-      title: t.title,
-      subtitle: t.content,
-      href: `/thoughts#${t.id}`,
-      badge: t.category,
-    })),
     {
-      id: "page-lab",
+      id: "page-interview",
       type: "page",
-      title: "AI Infra 交互实验台 (Lab)",
-      subtitle: "KV Cache 显存估算器 · 4-GPU Ring-AllReduce 通信模拟器",
-      href: "/lab",
-      badge: "Interactive",
+      title: "AI Infra 面试题库 (筹备中)",
+      subtitle: "推理引擎、投机解码、GPU 算子与分布式训练高频面试专栏",
+      href: "/interview",
+      badge: "Interview",
     },
     {
       id: "page-about",
       type: "page",
       title: "关于与工程信条 (About & Colophon)",
-      subtitle: "技术栈、设计系统原则与当前阅读雷达",
+      subtitle: "技术栈、设计系统原则与学习方向",
       href: "/about",
       badge: "Profile",
     },

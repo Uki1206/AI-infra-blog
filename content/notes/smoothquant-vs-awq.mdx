@@ -1,15 +1,15 @@
 ---
 title: "03.SmoothQuant和AWQ的等价缩放对比"
-subtitle: "SmoothQuant 和 AWQ 都是同时缩放 activation 和 weight，只是缩放的“目标”不同。"
+subtitle: "<strong>SmoothQuant 和 AWQ 都是同时缩放 activation 和 weight，只是缩放的“目标”不同。</strong>"
 date: "2026-10-11"
 topic: "Quantization"
 tags: ["Quantization","Model Compression"]
 depth: "Deep Dive"
 readingTime: "4 min"
 featured: false
-summary: "SmoothQuant 和 AWQ 都是同时缩放 activation 和 weight，只是缩放的“目标”不同。"
+summary: "<strong>SmoothQuant 和 AWQ 都是同时缩放 activation 和 weight，只是缩放的“目标”不同。</strong>"
 ---
-> **SmoothQuant 和 AWQ 都是同时缩放 activation 和 weight，只是缩放的“目标”不同。**
+> <strong>SmoothQuant 和 AWQ 都是同时缩放 activation 和 weight，只是缩放的“目标”不同。</strong>
 
 它们都利用同一个等价变换：
 
@@ -113,7 +113,7 @@ AWQ调整 scale，让这个 weight channel 更容易量化。
 
 所以：
 
-> **AWQ 不是简单“缩放权重”，而是通过缩放 activation 来间接调整 weight 的分布，最终目的是保护重要 weight channel。**
+> <strong>AWQ 不是简单“缩放权重”，而是通过缩放 activation 来间接调整 weight 的分布，最终目的是保护重要 weight channel。</strong>
 
 ------
 

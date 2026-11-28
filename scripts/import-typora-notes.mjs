@@ -91,8 +91,23 @@ function formatDate(date) {
 }
 
 function sanitizeMdxProse(line) {
-  // Split by inline code `...` and inline math $...$ so we don't touch inside them
-  const parts = line.split(/(`[^`]*`|\$\$[^$]*\$\$|\$[^$\n]+\$)/g);
+  // First fix CommonMark bold wrapping CJK punctuation (even when inline $...$ math sits inside),
+  // skipping only inline code spans `...`
+  const withBold = line
+    .split(/(`[^`]*`)/g)
+    .map((part, idx) =>
+      idx % 2 === 1
+        ? part
+        : part.replace(/\*\*((?:(?!\*\*).)+?)\*\*/g, (m, inner) =>
+            !/^\s|\s$/.test(inner) && /[“”‘’（）《》【】]/.test(inner)
+              ? `<strong>${inner}</strong>`
+              : m
+          )
+    )
+    .join("");
+
+  // Then split by inline code `...` and math $...$ so prose-only escapes don't touch inside them
+  const parts = withBold.split(/(`[^`]*`|\$\$[^$]*\$\$|\$[^$\n]+\$)/g);
   return parts
     .map((part, idx) => {
       if (idx % 2 === 1) return part; // inside code or math

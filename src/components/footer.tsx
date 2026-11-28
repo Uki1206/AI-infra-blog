@@ -8,7 +8,7 @@ export function Footer() {
           <div className="flex items-center gap-2 font-mono text-xs font-semibold text-ink">
             <span>INFRA.LOG</span>
             <span className="text-ink-muted">/</span>
-            <span className="text-ink-secondary font-normal">AI Infrastructure Notes &amp; Lab</span>
+            <span className="text-ink-secondary font-normal">AI Infrastructure Notes &amp; Prep</span>
           </div>
           <p className="text-xs text-ink-muted">
             Built with Next.js, Tailwind CSS v4, MDX, Shiki, KaTeX &amp; Motion. Dual theme via CSS{" "}
@@ -20,11 +20,8 @@ export function Footer() {
           <Link href="/notes" className="hover:text-ink transition-colors">
             深度笔记
           </Link>
-          <Link href="/thoughts" className="hover:text-ink transition-colors">
-            思考流
-          </Link>
-          <Link href="/lab" className="hover:text-ink transition-colors">
-            交互实验室
+          <Link href="/interview" className="hover:text-ink transition-colors">
+            面试题库
           </Link>
           <Link href="/about" className="hover:text-ink transition-colors">
             关于 &amp; Colophon

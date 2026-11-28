@@ -2,11 +2,10 @@
 
 import Link from "next/link";
 import { motion } from "motion/react";
-import { ArrowUpRight, Cpu, FlaskConical, Layers, Network, Sparkles, Zap } from "lucide-react";
+import { ArrowUpRight, BookOpenCheck, Layers, Sparkles, Zap } from "lucide-react";
 import { SpotlightCard } from "@/components/spotlight-card";
 import { withBasePath } from "@/lib/paths";
 import type { NoteMeta } from "@/lib/notes";
-import type { ThoughtItem } from "../../content/thoughts";
 
 interface TopicSummary {
   topic: string;
@@ -18,14 +17,12 @@ interface HomeBentoProps {
   dflashNote?: NoteMeta;
   dsparkNote?: NoteMeta;
   topicSummaries: TopicSummary[];
-  recentThoughts: ThoughtItem[];
 }
 
 export function HomeBento({
   dflashNote,
   dsparkNote,
   topicSummaries,
-  recentThoughts,
 }: HomeBentoProps) {
   const featuredDuo = [
     {
@@ -61,7 +58,7 @@ export function HomeBento({
 
           <div className="grid gap-5 lg:grid-cols-2">
             {featuredDuo.map(({ note, badge, accent, icon: Icon }) => (
-              <SpotlightCard key={note.slug} tiltStrength={2.8}>
+              <SpotlightCard key={note.slug} tiltStrength={6.5}>
                 <Link href={`/notes/${note.slug}`} className="flex h-full flex-col justify-between p-5 sm:p-6">
                   <div>
                     <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2">
@@ -115,16 +112,16 @@ export function HomeBento({
         </section>
       )}
 
-      {/* 2. Knowledge Matrix + Interactive Lab & Recent Thoughts */}
+      {/* 2. Knowledge Matrix + Interview Column Teaser */}
       <motion.section
         initial={{ opacity: 0, y: 14 }}
         whileInView={{ opacity: 1, y: 0 }}
         viewport={{ once: true, margin: "-60px" }}
         transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
-        className="grid gap-4 md:grid-cols-12"
+        className="grid gap-5 md:grid-cols-12"
       >
-        {/* Domain Knowledge Matrix (6 cols) */}
-        <SpotlightCard className="md:col-span-6">
+        {/* Domain Knowledge Matrix (8 cols) */}
+        <SpotlightCard className="md:col-span-8" tiltStrength={5.5}>
           <div className="flex h-full flex-col justify-between p-6">
             <div>
               <div className="mb-4 flex items-center justify-between">
@@ -137,7 +134,7 @@ export function HomeBento({
                 </Link>
               </div>
 
-              <div className="grid gap-2.5 sm:grid-cols-2">
+              <div className="grid gap-3 sm:grid-cols-2">
                 {topicSummaries.map((item) => (
                   <Link
                     key={item.topic}
@@ -158,67 +155,33 @@ export function HomeBento({
           </div>
         </SpotlightCard>
 
-        {/* Interactive Lab Teaser (3 cols) */}
-        <SpotlightCard className="md:col-span-3">
-          <Link href="/lab" className="flex h-full flex-col justify-between p-6">
+        {/* Interview Column Teaser (4 cols) */}
+        <SpotlightCard className="md:col-span-4" tiltStrength={6.5}>
+          <Link href="/interview" className="flex h-full flex-col justify-between p-6">
             <div>
               <div className="mb-3 flex items-center justify-between">
                 <span className="inline-flex items-center gap-1.5 font-mono text-xs font-semibold text-telemetry">
-                  <FlaskConical className="h-3.5 w-3.5" />
-                  实验台
+                  <BookOpenCheck className="h-3.5 w-3.5" />
+                  面试题库
                 </span>
-                <Cpu className="h-3.5 w-3.5 text-ink-muted" />
+                <span className="rounded-md border border-accent/30 bg-accent-soft px-2 py-0.5 font-mono text-[10px] text-accent">
+                  筹备中
+                </span>
               </div>
 
-              <h3 className="text-base font-semibold tracking-tight text-ink">
-                显存 &amp; 环传模拟
+              <h3 className="font-serif text-2xl tracking-tight text-ink">
+                AI Infra 分类面试专栏
               </h3>
-              <p className="mt-2 text-xs leading-relaxed text-ink-secondary">
-                实时推演 H100 80GB KV Cache 预算与 4-GPU Ring-AllReduce 通信步。
+              <p className="mt-2.5 text-xs leading-relaxed text-ink-secondary">
+                已按推理引擎、投机解码、CUDA 算子与分布式量化划分四大题库模块，后续将接入系统化的高频真题与追问拆解。
               </p>
             </div>
 
-            <div className="mt-5 flex items-center justify-between border-t border-hairline pt-3 text-xs font-medium text-ink">
-              <span>打开工具</span>
+            <div className="mt-6 flex items-center justify-between border-t border-hairline pt-3.5 text-xs font-medium text-ink">
+              <span>查看专栏规划</span>
               <ArrowUpRight className="h-3.5 w-3.5 text-telemetry" />
             </div>
           </Link>
-        </SpotlightCard>
-
-        {/* Recent Thoughts (3 cols) */}
-        <SpotlightCard className="md:col-span-3">
-          <div className="flex h-full flex-col justify-between p-6">
-            <div>
-              <div className="mb-3 flex items-center justify-between">
-                <span className="inline-flex items-center gap-1.5 font-mono text-xs font-semibold text-ink">
-                  <Network className="h-3.5 w-3.5 text-accent" />
-                  思考流
-                </span>
-                <Link href="/thoughts" className="font-mono text-[11px] text-ink-muted hover:text-ink">
-                  全部 →
-                </Link>
-              </div>
-
-              <ul className="space-y-2.5">
-                {recentThoughts.slice(0, 2).map((item) => (
-                  <li key={item.id} className="border-b border-hairline pb-2 last:border-b-0 last:pb-0">
-                    <div className="font-mono text-[10px] text-telemetry">{item.category}</div>
-                    <div className="mt-0.5 line-clamp-2 text-xs font-medium leading-snug text-ink">
-                      {item.title}
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            </div>
-
-            <Link
-              href="/thoughts"
-              className="mt-4 flex items-center justify-between border-t border-hairline pt-3 text-xs font-medium text-ink hover:text-accent transition-colors"
-            >
-              <span>阅读短思考</span>
-              <ArrowUpRight className="h-3.5 w-3.5 text-ink-muted" />
-            </Link>
-          </div>
         </SpotlightCard>
       </motion.section>
     </div>

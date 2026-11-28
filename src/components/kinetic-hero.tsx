@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRef } from "react";
 import { motion, useMotionValue, useSpring } from "motion/react";
-import { ArrowRight, ArrowUpRight, FlaskConical, Sparkles, Zap } from "lucide-react";
+import { ArrowRight, ArrowUpRight, BookOpenCheck, Sparkles, Zap } from "lucide-react";
 import { TensorCanvas } from "@/components/tensor-canvas";
 import { Magnetic } from "@/components/magnetic";
 import { SpotlightCard } from "@/components/spotlight-card";
@@ -96,11 +96,11 @@ export function KineticHero({
 
             <Magnetic strength={0.22}>
               <Link
-                href="/lab"
+                href="/interview"
                 className="inline-flex items-center gap-2 rounded-xl border border-hairline-strong bg-page/85 px-5 py-2.5 text-xs font-medium text-ink backdrop-blur-sm transition-colors hover:bg-recessed"
               >
-                <FlaskConical className="h-3.5 w-3.5 text-telemetry" />
-                交互实验台
+                <BookOpenCheck className="h-3.5 w-3.5 text-telemetry" />
+                面试题库
               </Link>
             </Magnetic>
           </div>
@@ -115,7 +115,7 @@ export function KineticHero({
           className="space-y-3.5 lg:col-span-5"
         >
           {dflashNote && (
-            <SpotlightCard tiltStrength={4}>
+            <SpotlightCard tiltStrength={8.5}>
               <Link href={`/notes/${dflashNote.slug}`} className="block p-4">
                 <div className="flex items-start gap-3.5">
                   {dflashNote.coverImage && (
@@ -149,7 +149,7 @@ export function KineticHero({
           )}
 
           {dsparkNote && (
-            <SpotlightCard tiltStrength={4}>
+            <SpotlightCard tiltStrength={8.5}>
               <Link href={`/notes/${dsparkNote.slug}`} className="block p-4">
                 <div className="flex items-start gap-3.5">
                   {dsparkNote.coverImage && (

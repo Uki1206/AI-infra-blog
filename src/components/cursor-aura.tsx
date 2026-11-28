@@ -76,7 +76,7 @@ export function CursorAura() {
           scale: interactive ? 1.35 : 1,
         }}
         transition={{ duration: 0.18, ease: "easeOut" }}
-        className="h-36 w-36 rounded-full bg-[radial-gradient(circle,var(--telemetry-soft)_0%,var(--accent-soft)_40%,transparent_72%)] blur-xl"
+        className="absolute top-0 left-0 h-36 w-36 rounded-full bg-[radial-gradient(circle,var(--telemetry-soft)_0%,var(--accent-soft)_40%,transparent_72%)] blur-xl"
       />
 
       {/* Precision reticle ring */}
@@ -88,11 +88,11 @@ export function CursorAura() {
           translateY: "-50%",
         }}
         animate={{
-          opacity: visible ? 0.8 : 0,
+          opacity: visible ? 0.85 : 0,
           scale: interactive ? 1.85 : 1,
         }}
         transition={{ duration: 0.15, ease: "easeOut" }}
-        className="h-2.5 w-2.5 rounded-full border border-telemetry/70 bg-telemetry/20"
+        className="absolute top-0 left-0 h-2.5 w-2.5 rounded-full border border-telemetry/80 bg-telemetry/25"
       />
     </div>
   );
