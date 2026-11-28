@@ -10,6 +10,7 @@ export type NoteTopic =
   | "Kernel & CUDA";
 
 export type NoteDepth = "Deep Dive" | "Kernel" | "Architecture";
+export type NoteTier = "flagship" | "deep-dive" | "quick-note";
 
 export interface TocHeading {
   id: string;
@@ -30,7 +31,34 @@ export interface NoteMeta {
   keyFormula: string;
   coverImage?: string;
   summary: string;
+  tier: NoteTier;
   headings: TocHeading[];
+}
+
+function resolveNoteTier(data: Record<string, unknown>, content: string): NoteTier {
+  if (
+    data.tier === "flagship" ||
+    data.tier === "deep-dive" ||
+    data.tier === "quick-note"
+  ) {
+    return data.tier;
+  }
+  const hasInteractiveDiagram =
+    /<KVCacheCalculator|<AllReduceVisualizer|<FlashAttentionDiagram|<ParallelismTopologyDiagram|<QuantizationSpectrumDiagram/.test(
+      content
+    );
+  const hasVisual = hasInteractiveDiagram || /!\[|<MdxImage/.test(content);
+  if (
+    Boolean(data.featured) ||
+    hasInteractiveDiagram ||
+    (content.length >= 9000 && hasVisual)
+  ) {
+    return "flagship";
+  }
+  if (content.length < 3600 && !hasVisual) {
+    return "quick-note";
+  }
+  return "deep-dive";
 }
 
 export interface NoteEntry extends NoteMeta {
@@ -96,6 +124,7 @@ export function getAllNotes(): NoteMeta[] {
       keyFormula: String(data.keyFormula ?? ""),
       coverImage: data.coverImage ? String(data.coverImage) : undefined,
       summary: String(data.summary ?? ""),
+      tier: resolveNoteTier(data, content),
       headings: extractHeadings(content),
     } satisfies NoteMeta;
   });
@@ -123,6 +152,7 @@ export function getNoteBySlug(slug: string): NoteEntry | null {
     keyFormula: String(data.keyFormula ?? ""),
     coverImage: data.coverImage ? String(data.coverImage) : undefined,
     summary: String(data.summary ?? ""),
+    tier: resolveNoteTier(data, content),
     headings: extractHeadings(content),
     content,
   };

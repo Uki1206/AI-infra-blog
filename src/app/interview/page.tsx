@@ -5,6 +5,7 @@ import {
   INTERVIEW_QUESTIONS,
   INTERVIEW_SESSIONS,
 } from "../../../content/interviews";
+import { Suspense } from "react";
 import { InterviewHub } from "@/components/interview-hub";
 
 export const metadata: Metadata = {
@@ -24,12 +25,18 @@ export default function InterviewPage() {
         </p>
       </header>
 
-      <InterviewHub
-        questions={INTERVIEW_QUESTIONS}
-        sessions={INTERVIEW_SESSIONS}
-        topics={ALL_INTERVIEW_TOPICS}
-        companies={ALL_INTERVIEW_COMPANIES}
-      />
+      <Suspense
+        fallback={
+          <div className="h-64 rounded-2xl border border-hairline bg-surface animate-pulse" />
+        }
+      >
+        <InterviewHub
+          questions={INTERVIEW_QUESTIONS}
+          sessions={INTERVIEW_SESSIONS}
+          topics={ALL_INTERVIEW_TOPICS}
+          companies={ALL_INTERVIEW_COMPANIES}
+        />
+      </Suspense>
     </div>
   );
 }

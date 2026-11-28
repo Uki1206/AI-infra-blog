@@ -37,6 +37,8 @@ Softmax 和 Dropout 都是典型的逐元素（Element-wise）操作，算术强
 当序列长度 $N = 8192$、Head 数 $H = 32$、Batch $B = 8$ 时，仅单层一个 FP16 的注意力矩阵 $S$ 就要吃掉 $8 \times 32 \times 8192^2 \times 2\ \text{Bytes} = 32\ \text{GB}$ 显存——比模型参数本身还大。FlashAttention 的核心信仰只有一句话：**永远不要把 $N \times N$ 矩阵写进 HBM**。
 </Callout>
 
+<FlashAttentionDiagram />
+
 ## Online Softmax 的数学不变式
 
 要把 Attention 融合成单个 Kernel，最大拦路虎是 **Softmax 的全局归一化分母**：

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import {
@@ -265,11 +266,12 @@ export function InterviewHub({
     () => false
   );
 
+  const searchParams = useSearchParams();
   const [viewMode, setViewMode] = useState<ViewMode>("by-topic");
   const [selectedTopic, setSelectedTopic] = useState<string>("All");
   const [selectedCompany, setSelectedCompany] = useState<string>("All");
   const [masteryFilter, setMasteryFilter] = useState<"all" | MasteryState>("all");
-  const [searchQuery, setSearchQuery] = useState("");
+  const [searchQuery, setSearchQuery] = useState(() => searchParams.get("q") ?? "");
 
   const [revealedIds, setRevealedIds] = useState<Record<string, boolean>>({});
   const [hintIds, setHintIds] = useState<Record<string, boolean>>({});

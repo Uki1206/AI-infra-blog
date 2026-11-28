@@ -5,7 +5,7 @@ import { useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { motion } from "motion/react";
 import { ArrowUpRight, BookOpen } from "lucide-react";
-import type { NoteDepth, NoteMeta } from "@/lib/notes";
+import type { NoteDepth, NoteMeta, NoteTier } from "@/lib/notes";
 import { SpotlightCard } from "@/components/spotlight-card";
 import { cn } from "@/lib/utils";
 
@@ -16,6 +16,21 @@ interface NotesExplorerProps {
 
 const DEPTH_FILTERS: Array<"All" | NoteDepth> = ["All", "Kernel", "Architecture", "Deep Dive"];
 
+const TIER_BADGE: Record<NoteTier, { label: string; className: string }> = {
+  flagship: {
+    label: "旗舰精读",
+    className: "border-amber-500/35 bg-amber-500/10 text-amber-600 dark:text-amber-300",
+  },
+  "deep-dive": {
+    label: "深度笔记",
+    className: "border-hairline bg-recessed text-ink-secondary",
+  },
+  "quick-note": {
+    label: "源码速记",
+    className: "border-hairline bg-recessed/60 text-ink-muted",
+  },
+};
+
 export function NotesExplorer({ notes, topics }: NotesExplorerProps) {
   const searchParams = useSearchParams();
   const initialTopic = searchParams.get("topic") ?? "All";
@@ -24,6 +39,7 @@ export function NotesExplorer({ notes, topics }: NotesExplorerProps) {
     topics.includes(initialTopic) ? initialTopic : "All"
   );
   const [selectedDepth, setSelectedDepth] = useState<"All" | NoteDepth>("All");
+  const [flagshipOnly, setFlagshipOnly] = useState(false);
 
   const topicTabs = useMemo(() => ["All", ...topics], [topics]);
 
@@ -31,9 +47,10 @@ export function NotesExplorer({ notes, topics }: NotesExplorerProps) {
     return notes.filter((note) => {
       const topicMatch = selectedTopic === "All" || note.topic === selectedTopic;
       const depthMatch = selectedDepth === "All" || note.depth === selectedDepth;
-      return topicMatch && depthMatch;
+      const tierMatch = !flagshipOnly || note.tier === "flagship";
+      return topicMatch && depthMatch && tierMatch;
     });
-  }, [notes, selectedDepth, selectedTopic]);
+  }, [flagshipOnly, notes, selectedDepth, selectedTopic]);
 
   return (
     <div className="space-y-8">
@@ -81,6 +98,18 @@ export function NotesExplorer({ notes, topics }: NotesExplorerProps) {
               {depth === "All" ? "全部深度" : depth}
             </button>
           ))}
+          <button
+            type="button"
+            onClick={() => setFlagshipOnly((prev) => !prev)}
+            className={cn(
+              "whitespace-nowrap shrink-0 rounded-lg border px-2.5 py-1 font-mono text-[11px] transition-colors cursor-pointer",
+              flagshipOnly
+                ? "border-amber-500/45 bg-amber-500/12 text-amber-600 dark:text-amber-300 font-medium"
+                : "border-hairline bg-recessed/50 text-ink-muted hover:text-ink"
+            )}
+          >
+            只看旗舰精读
+          </button>
         </div>
       </div>
 
@@ -96,10 +125,20 @@ export function NotesExplorer({ notes, topics }: NotesExplorerProps) {
               <Link href={`/notes/${note.slug}`} className="flex h-full flex-col justify-between p-6">
                 <div>
                   <div className="mb-3 flex items-center justify-between gap-2">
-                    <span className="rounded-md border border-hairline bg-recessed px-2 py-0.5 font-mono text-[11px] text-accent">
-                      {note.topic}
-                    </span>
-                    <span className="font-mono text-xs text-ink-muted tabular-nums">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="rounded-md border border-hairline bg-recessed px-2 py-0.5 font-mono text-[11px] text-accent">
+                        {note.topic}
+                      </span>
+                      <span
+                        className={cn(
+                          "rounded-md border px-2 py-0.5 font-mono text-[10px]",
+                          TIER_BADGE[note.tier].className
+                        )}
+                      >
+                        {TIER_BADGE[note.tier].label}
+                      </span>
+                    </div>
+                    <span className="font-mono text-xs text-ink-muted tabular-nums shrink-0">
                       {note.date} · {note.readingTime}
                     </span>
                   </div>

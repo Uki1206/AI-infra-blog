@@ -1,5 +1,5 @@
 ---
-title: "03.SmoothQuant和AWQ的等价缩放对比"
+title: "SmoothQuant 与 AWQ：等价缩放与显著通道保护对比"
 subtitle: "SmoothQuant 和 AWQ 都是同时缩放 activation 和 weight，只是缩放的“目标”不同。"
 date: "2026-10-11"
 topic: "Quantization"
@@ -13,24 +13,24 @@ summary: "SmoothQuant 和 AWQ 都是同时缩放 activation 和 weight，只是�
 
 它们都利用同一个等价变换：
 
-\[ XW=(XS)(S^&#123;-1&#125;W) \]
+$$XW=(XS)(S^{-1}W)$$
 
 也就是说：
 
-- 一边乘 \(S\)
-- 另一边乘 \(S^&#123;-1&#125;\)
+- 一边乘 $S$
+- 另一边乘 $S^{-1}$
 
 保证模型输出不变。
 
 ------
 
-### SmoothQuant
+## SmoothQuant
 
 它**关注 activation 的问题**。
 
 原始：
 
-\[ XW \]
+$$XW$$
 
 因为 activation 有 outlier：
 
@@ -43,7 +43,7 @@ X:
 
 SmoothQuant 做：
 
-\[ X'=XS \]
+$$X'=XS$$
 
 让：
 
@@ -61,7 +61,7 @@ X':
 
 同时：
 
-\[ W'=S^&#123;-1&#125;W \]
+$$W'=S^{-1}W$$
 
 把尺度转移给 weight。
 
@@ -71,7 +71,7 @@ X':
 
 ------
 
-### AWQ
+## AWQ
 
 AWQ 关注的是：
 
@@ -79,9 +79,9 @@ AWQ 关注的是：
 
 它同样：
 
-\[ X'=XS \]
+$$X'=XS$$
 
-\[ W'=S^&#123;-1&#125;W \]
+$$W'=S^{-1}W$$
 
 但是 scale 的选择依据不同。
 
@@ -117,7 +117,7 @@ AWQ调整 scale，让这个 weight channel 更容易量化。
 
 ------
 
-### 最简单记忆：
+## 最简单记忆：
 
 |             | 关注谁             | scale怎么选                        | 最终目的                 |
 | ----------- | ------------------ | ---------------------------------- | ------------------------ |

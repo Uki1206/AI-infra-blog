@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { ArrowUp, ArrowUpRight, Check, Clock, Copy, Hash, Layers, ListTree, Type } from "lucide-react";
+import { ArrowUp, ArrowUpRight, Check, Clock, Copy, Eye, EyeOff, Hash, Layers, Lightbulb, ListTree, Type } from "lucide-react";
+import type { RelatedInterviewItem } from "@/lib/interview-links";
 import { SpotlightCard } from "@/components/spotlight-card";
 import { cn } from "@/lib/utils";
 
@@ -20,6 +21,7 @@ interface NoteRightRailProps {
   date: string;
   headingCount: number;
   relatedNotes: RelatedNoteItem[];
+  relatedInterviews?: RelatedInterviewItem[];
 }
 
 const FONT_SCALES = [
@@ -35,10 +37,13 @@ export function NoteRightRail({
   date,
   headingCount,
   relatedNotes,
+  relatedInterviews = [],
 }: NoteRightRailProps) {
   const [progress, setProgress] = useState(0);
   const [copied, setCopied] = useState(false);
   const [fontScale, setFontScale] = useState(1);
+  const [openHintIds, setOpenHintIds] = useState<Record<string, boolean>>({});
+  const [revealedTldrIds, setRevealedTldrIds] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
     const updateProgress = () => {
@@ -214,6 +219,114 @@ export function NoteRightRail({
                     </Link>
                   </li>
                 ))}
+              </ul>
+            </div>
+          </SpotlightCard>
+        )}
+
+        {/* 4. Bidirectional Related Interview Self-Test */}
+        {relatedInterviews.length > 0 && (
+          <SpotlightCard tiltStrength={4.5}>
+            <div className="p-4 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-mono text-[10px] uppercase tracking-wider text-ink-muted">
+                  关联面试真题 · 先思考
+                </span>
+                <span className="rounded bg-recessed px-1.5 py-0.5 font-mono text-[10px] text-accent">
+                  {relatedInterviews.length} 题
+                </span>
+              </div>
+
+              <ul className="divide-y divide-hairline">
+                {relatedInterviews.map((item) => {
+                  const hintOpen = Boolean(openHintIds[item.id]);
+                  const tldrOpen = Boolean(revealedTldrIds[item.id]);
+                  return (
+                    <li key={item.id} className="py-2.5 first:pt-0 last:pb-0 space-y-2">
+                      <div className="flex items-center justify-between gap-1.5">
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-mono text-[10px] font-semibold text-accent">
+                            {item.id}
+                          </span>
+                          <span
+                            className={cn(
+                              "rounded border px-1.5 py-0.5 font-mono text-[9px]",
+                              item.matchType === "direct"
+                                ? "border-emerald-500/35 bg-emerald-500/10 text-emerald-600 dark:text-emerald-300"
+                                : "border-hairline bg-recessed text-ink-muted"
+                            )}
+                          >
+                            {item.matchType === "direct" ? "精配真题" : "同专题"}
+                          </span>
+                        </div>
+                        <span className="font-mono text-[10px] text-ink-muted truncate max-w-[110px]">
+                          {item.companies.slice(0, 2).join(" · ")}
+                        </span>
+                      </div>
+
+                      <p className="text-xs font-medium leading-snug text-ink line-clamp-2">
+                        {item.title}
+                      </p>
+
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setOpenHintIds((prev) => ({ ...prev, [item.id]: !prev[item.id] }))
+                          }
+                          className={cn(
+                            "inline-flex items-center gap-1 rounded-md border px-2 py-0.5 font-mono text-[10px] transition-colors cursor-pointer",
+                            hintOpen
+                              ? "border-amber-500/40 bg-amber-500/10 text-amber-600 dark:text-amber-300"
+                              : "border-hairline bg-recessed/60 text-ink-muted hover:text-ink"
+                          )}
+                        >
+                          <Lightbulb className="h-2.5 w-2.5" />
+                          提示
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setRevealedTldrIds((prev) => ({ ...prev, [item.id]: !prev[item.id] }))
+                          }
+                          className={cn(
+                            "inline-flex items-center gap-1 rounded-md border px-2 py-0.5 font-mono text-[10px] transition-colors cursor-pointer",
+                            tldrOpen
+                              ? "border-accent bg-accent-soft text-accent"
+                              : "border-hairline bg-recessed/60 text-ink-muted hover:text-ink"
+                          )}
+                        >
+                          {tldrOpen ? <EyeOff className="h-2.5 w-2.5" /> : <Eye className="h-2.5 w-2.5" />}
+                          {tldrOpen ? "收起直觉" : "一句话直觉"}
+                        </button>
+                        <Link
+                          href={`/interview?q=${encodeURIComponent(item.id)}`}
+                          className="ml-auto inline-flex items-center gap-0.5 font-mono text-[10px] text-accent hover:underline"
+                        >
+                          完整题解 <ArrowUpRight className="h-2.5 w-2.5" />
+                        </Link>
+                      </div>
+
+                      {hintOpen && (
+                        <div className="rounded-lg border border-amber-500/25 bg-amber-500/8 px-2.5 py-1.5 text-[11px] leading-relaxed text-ink-secondary">
+                          <span className="font-mono text-[10px] text-amber-600 dark:text-amber-300 mr-1">
+                            HINT:
+                          </span>
+                          {item.hint}
+                        </div>
+                      )}
+
+                      {tldrOpen && (
+                        <div className="rounded-lg border border-accent/25 bg-accent-soft/60 px-2.5 py-1.5 text-[11px] leading-relaxed text-ink-secondary">
+                          <span className="font-mono text-[10px] text-accent mr-1">
+                            TL;DR:
+                          </span>
+                          {item.tldr}
+                        </div>
+                      )}
+                    </li>
+                  );
+                })}
               </ul>
             </div>
           </SpotlightCard>

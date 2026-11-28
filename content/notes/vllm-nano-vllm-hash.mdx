@@ -9,6 +9,8 @@ readingTime: "4 min"
 featured: false
 summary: "假设 block_size = 4："
 ---
+## 一、前缀冲突反例拆解
+
 假设 `block_size = 4`：
 
 - Prompt A：`[I, like, cats, ., I, dislike, dogs, .]`
@@ -53,6 +55,8 @@ A1 在计算时前面已经有：
 
 > “当前 Block 是在什么完整前缀下产生的。”
 
+## 二、链式 Hash 构造原理
+
 链式 hash 正是为了解决这个问题：
 
 ```text
@@ -80,6 +84,6 @@ A1.tokens == B0.tokens
 
 它们的 hash 仍然不同，因此不会发生错误的 KV Cache 共享。
 
-一句话总结：
+## 三、面试核心总结
 
 <strong>KV Cache 是“某段 token 在特定前缀上下文下的计算结果”，而不是只由当前 Block 的 token 决定，所以 Prefix Cache 必须使用链式 hash，把完整前缀信息编码进 Block 的 cache key。</strong>

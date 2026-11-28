@@ -15,7 +15,11 @@ import { Sidenote } from "@/components/mdx/sidenote";
 import { Callout } from "@/components/mdx/callout";
 import { KVCacheCalculator } from "@/components/mdx/kv-cache-calculator";
 import { AllReduceVisualizer } from "@/components/mdx/allreduce-visualizer";
+import { FlashAttentionDiagram } from "@/components/mdx/flash-attention-diagram";
+import { ParallelismTopologyDiagram } from "@/components/mdx/parallelism-topology-diagram";
+import { QuantizationSpectrumDiagram } from "@/components/mdx/quantization-spectrum-diagram";
 import { MdxImage } from "@/components/mdx/mdx-image";
+import { getRelatedInterviewsForNote } from "@/lib/interview-links";
 
 function getTextFromNode(node: React.ReactNode): string {
   if (typeof node === "string" || typeof node === "number") return String(node);
@@ -32,6 +36,9 @@ const mdxComponents = {
   Callout,
   KVCacheCalculator,
   AllReduceVisualizer,
+  FlashAttentionDiagram,
+  ParallelismTopologyDiagram,
+  QuantizationSpectrumDiagram,
   img: MdxImage,
   h2: ({ children, ...props }: ComponentPropsWithoutRef<"h2">) => {
     const id = slugifyHeading(getTextFromNode(children));
@@ -120,6 +127,8 @@ export default async function NoteDetailPage({
       date: n.date,
     }));
 
+  const relatedInterviews = getRelatedInterviewsForNote(note.slug, note.topic, 4);
+
   return (
     <>
       <ScrollProgress />
@@ -199,6 +208,41 @@ export default async function NoteDetailPage({
               <CompiledMdx source={note.content} />
             </div>
 
+            {relatedInterviews.items.length > 0 && (
+              <section
+                aria-label="关联面试真题"
+                className="mt-12 rounded-2xl border border-hairline bg-surface p-5 xl:hidden space-y-3"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-mono text-xs uppercase tracking-wider text-ink-muted">
+                    关联面试真题 · 先思考再自测
+                  </span>
+                  <span className="rounded bg-recessed px-2 py-0.5 font-mono text-[11px] text-accent">
+                    {relatedInterviews.items.length} 题
+                  </span>
+                </div>
+                <div className="grid gap-2.5 sm:grid-cols-2">
+                  {relatedInterviews.items.map((item) => (
+                    <Link
+                      key={item.id}
+                      href={`/interview?q=${encodeURIComponent(item.id)}`}
+                      className="group rounded-xl border border-hairline bg-recessed/40 p-3 transition-colors hover:border-accent/50"
+                    >
+                      <div className="flex items-center justify-between gap-2 font-mono text-[10px]">
+                        <span className="font-semibold text-accent">{item.id}</span>
+                        <span className="text-ink-muted truncate">
+                          {item.companies.slice(0, 2).join(" · ")}
+                        </span>
+                      </div>
+                      <div className="mt-1 text-xs font-medium text-ink group-hover:text-accent transition-colors line-clamp-2">
+                        {item.title}
+                      </div>
+                    </Link>
+                  ))}
+                </div>
+              </section>
+            )}
+
             {/* Prev / Next Navigation */}
             <nav
               aria-label="上下篇导航"
@@ -244,6 +288,7 @@ export default async function NoteDetailPage({
             date={note.date}
             headingCount={note.headings.length}
             relatedNotes={relatedNotes}
+            relatedInterviews={relatedInterviews.items}
           />
         </div>
       </article>

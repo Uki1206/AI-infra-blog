@@ -1,5 +1,5 @@
 ---
-title: "04介绍KV Cache量化"
+title: "KV Cache 低比特量化原理与 K/V 异构分布"
 subtitle: "KV Cache 量化是针对大模型推理阶段 KV Cache 显存占用过大的优化方法，通过将 FP16/BF16 的 Key、Value 缓存压缩成 INT8 或 INT4，并保存 scale 在计算 attention 时反量化。"
 date: "2026-10-11"
 topic: "Quantization"
@@ -9,7 +9,7 @@ readingTime: "8 min"
 featured: false
 summary: "KV Cache 量化是针对大模型推理阶段 KV Cache 显存占用过大的优化方法，通过将 FP16/BF16 的 Key、Value 缓存压缩成 INT8 或 INT4，并保存 scale 在计算 attention 时反量化。"
 ---
-### 1. 介绍一下 KV Cache 量化 
+## 1. 介绍一下 KV Cache 量化
 
 KV Cache 量化是针对大模型推理阶段 KV Cache 显存占用过大的优化方法，通过将 FP16/BF16 的 Key、Value 缓存压缩成 INT8 或 INT4，并保存 scale 在计算 attention 时反量化。
 
@@ -19,7 +19,7 @@ KV Cache 量化是针对大模型推理阶段 KV Cache 显存占用过大的优�
 
 
 
-### 2.KV Cache 量化和权重量化有什么区别？
+## 2. KV Cache 量化和权重量化有什么区别？
 
 | 对比维度 | 权重量化               | KV Cache 量化              |
 | -------- | ---------------------- | -------------------------- |
@@ -33,15 +33,15 @@ KV Cache 量化是针对大模型推理阶段 KV Cache 显存占用过大的优�
 
 
 
-### 3.KV Cache 量化能节省多少显存？
+## 3. KV Cache 量化能节省多少显存？
 
 核心回答：
 
 KV Cache 的理论存储量为：
 
-\[ M_&#123;KV&#125;=2\times B\times S\times L\times H_&#123;kv&#125;\times D\times b \]
+$$M_{KV}=2\times B\times S\times L\times H_{kv}\times D\times b$$
 
-其中 \(b\) 表示每个元素的字节数。
+其中 $b$ 表示每个元素的字节数。
 
 以 FP16 KV Cache 为基准：
 
@@ -60,7 +60,7 @@ KV Cache 的理论存储量为：
 
 
 
-### 4.KV Cache 量化的具体流程是什么？
+## 4. KV Cache 量化的具体流程是什么？
 
 核心回答：
 
@@ -80,9 +80,9 @@ KV Cache 量化主要分成两个阶段。
 
 以 INT8 对称量化为例：
 
-\[ K_q=\operatorname&#123;round&#125;(K/s) \]
+$$K_q=\operatorname{round}(K/s)$$
 
-\[ K\approx K_q\times s \]
+$$K\approx K_q\times s$$
 
 面试重点：量化减少了 HBM 数据传输，但也引入量化、反量化和 Scale 处理开销，因此需要高效的融合 Kernel。 
 
@@ -90,7 +90,7 @@ KV Cache 量化主要分成两个阶段。
 
 
 
-### 5.为什么 K Cache 和 V Cache 适合采用不同的量化策略？
+## 5. 为什么 K Cache 和 V Cache 适合采用不同的量化策略？
 
 核心回答：
 
@@ -109,7 +109,7 @@ KV Cache 量化主要分成两个阶段。
 
 
 
-### 6.什么是 KIVI 量化？核心创新是什么？
+## 6. 什么是 KIVI 量化？核心创新是什么？
 
 核心回答：
 
@@ -129,7 +129,7 @@ KIVI 是一种针对 KV Cache 的 2-bit 非对称量化方法，不需要重新�
 
 
 
-### 7.FP8 和 INT8 在 KV Cache 量化中有什么区别？
+## 7. FP8 和 INT8 在 KV Cache 量化中有什么区别？
 
 核心回答：
 
@@ -151,7 +151,7 @@ FP8 主要有两种格式：
 
 
 
-### 8.为什么 KV Cache 量化后，推理速度不一定提升？
+## 8. 为什么 KV Cache 量化后，推理速度不一定提升？
 
 核心回答：
 
@@ -167,7 +167,7 @@ FP8 主要有两种格式：
 
 
 
-### 9.vLLM 是如何支持 KV Cache 量化的？
+## 9. vLLM 是如何支持 KV Cache 量化的？
 
 核心回答：
 
@@ -196,13 +196,13 @@ Scale 可以通过校准数据集提前确定，也可以使用支持的运行�
 
 
 
-### 10.KV Cache 量化为什么会影响模型精度？如何解决？
+## 10. KV Cache 量化为什么会影响模型精度？如何解决？
 
 核心回答：
 
 KV Cache 量化误差会直接影响 Attention：
 
-\[ O=\operatorname&#123;softmax&#125;\left(\frac&#123;QK^T&#125;&#123;\sqrt d&#125;\right)V \]
+$$O=\operatorname{softmax}\left(\frac{QK^T}{\sqrt d}\right)V$$
 
 - K 的量化误差：会影响 Attention Score，经过 Softmax 后可能改变注意力权重。
 - V 的量化误差：会影响 Attention 加权求和的结果。
@@ -218,7 +218,7 @@ KV Cache 量化误差会直接影响 Attention：
 
 
 
-### 11.KV Cache 量化和 GQA、PagedAttention 有什么关系？
+## 11. KV Cache 量化和 GQA、PagedAttention 有什么关系？
 
 核心回答：
 
