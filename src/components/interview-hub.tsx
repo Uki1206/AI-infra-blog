@@ -14,6 +14,7 @@ import {
   Eye,
   EyeOff,
   Lightbulb,
+  PackageOpen,
   Pause,
   Play,
   RotateCcw,
@@ -27,10 +28,11 @@ import type {
   InterviewQuestion,
   InterviewSession,
 } from "../../content/interviews";
+import { InterviewGachaModal } from "@/components/interview-gacha-modal";
 import { SpotlightCard } from "@/components/spotlight-card";
 import { cn } from "@/lib/utils";
 
-type MasteryState = "unseen" | "review" | "mastered";
+export type MasteryState = "unseen" | "review" | "mastered";
 type ViewMode = "by-topic" | "by-company";
 
 const STORAGE_KEY = "infra-interview-mastery-v1";
@@ -43,7 +45,7 @@ interface InterviewHubProps {
   companies: string[];
 }
 
-function MasterySelector({
+export function MasterySelector({
   state,
   onChange,
 }: {
@@ -289,6 +291,20 @@ export function InterviewHub({
   const [mockRevealed, setMockRevealed] = useState(false);
   const [secondsLeft, setSecondsLeft] = useState(60);
   const [timerRunning, setTimerRunning] = useState(false);
+  const [gachaOpen, setGachaOpen] = useState(false);
+
+  const handleJumpToSession = useCallback((sessionId: string) => {
+    setGachaOpen(false);
+    setViewMode("by-company");
+    setSelectedCompany("All");
+    setSearchQuery("");
+    setOpenSessions((prev) => ({ ...prev, [sessionId]: true }));
+    window.setTimeout(() => {
+      document
+        .getElementById(`session-${sessionId}`)
+        ?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 120);
+  }, []);
 
   useEffect(() => {
     if (!isClient) return;
@@ -447,6 +463,15 @@ export function InterviewHub({
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => setGachaOpen(true)}
+              className="inline-flex items-center gap-2 rounded-xl border border-telemetry/45 bg-telemetry-soft px-4 py-2 font-mono text-xs font-semibold text-telemetry transition-all hover:bg-telemetry hover:text-page cursor-pointer"
+            >
+              <PackageOpen className="h-4 w-4" />
+              盲盒撕卡抽题
+            </button>
+
             <button
               type="button"
               onClick={openMockModal}
@@ -631,7 +656,8 @@ export function InterviewHub({
               return (
                 <div
                   key={session.id}
-                  className="overflow-hidden rounded-2xl border border-hairline bg-surface transition-colors hover:border-hairline-strong"
+                  id={`session-${session.id}`}
+                  className="scroll-mt-24 overflow-hidden rounded-2xl border border-hairline bg-surface transition-colors hover:border-hairline-strong"
                 >
                   <button
                     type="button"
@@ -860,6 +886,18 @@ export function InterviewHub({
           </div>
         )}
       </dialog>
+
+      {/* 5. Interactive Blind-Box Pack Rip Gacha Modal */}
+      <InterviewGachaModal
+        open={gachaOpen}
+        onClose={() => setGachaOpen(false)}
+        questions={questions}
+        sessions={sessions}
+        getMastery={getMastery}
+        onSetMastery={setQuestionMastery}
+        onJumpToSession={handleJumpToSession}
+        isClient={isClient}
+      />
     </div>
   );
 }

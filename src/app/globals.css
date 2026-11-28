@@ -220,11 +220,21 @@ body {
 }
 
 /* =========================================================
-   Top-Layer Dialogs (Command Palette + Image Lightbox)
-   modern-web-guidance: animate-to-from-top-layer
+   Top-Layer Dialogs (Command Palette + Image Lightbox + Gacha)
+   modern-web-guidance: dialog, motion, animate-to-from-top-layer
    ========================================================= */
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
 dialog.cmd-dialog,
-dialog.img-lightbox-dialog {
+dialog.img-lightbox-dialog,
+dialog.gacha-dialog {
   margin: auto;
   padding: 0;
   border: 1px solid var(--border-strong);
@@ -256,8 +266,15 @@ dialog.img-lightbox-dialog {
   max-height: 90vh;
 }
 
+dialog.gacha-dialog {
+  width: min(94vw, 760px);
+  max-height: 88vh;
+  border-radius: 20px;
+}
+
 dialog.cmd-dialog::backdrop,
-dialog.img-lightbox-dialog::backdrop {
+dialog.img-lightbox-dialog::backdrop,
+dialog.gacha-dialog::backdrop {
   background-color: rgba(5, 6, 8, 0);
   backdrop-filter: blur(0px);
   transition-property: background-color, backdrop-filter, display, overlay;
@@ -267,7 +284,8 @@ dialog.img-lightbox-dialog::backdrop {
 }
 
 dialog.cmd-dialog[open]:where(:not([data-closing])),
-dialog.img-lightbox-dialog[open]:where(:not([data-closing])) {
+dialog.img-lightbox-dialog[open]:where(:not([data-closing])),
+dialog.gacha-dialog[open]:where(:not([data-closing])) {
   opacity: 1;
 
   @starting-style {
@@ -283,8 +301,8 @@ dialog.img-lightbox-dialog[open]:where(:not([data-closing])) {
   }
 
   &::backdrop {
-    background-color: rgba(5, 6, 8, 0.65);
-    backdrop-filter: blur(8px);
+    background-color: rgba(5, 6, 8, 0.68);
+    backdrop-filter: blur(10px);
 
     @starting-style {
       background-color: rgba(5, 6, 8, 0);
@@ -297,8 +315,61 @@ dialog.img-lightbox-dialog[open]:where(:not([data-closing])) {
   dialog.cmd-dialog,
   dialog.cmd-dialog::backdrop,
   dialog.img-lightbox-dialog,
-  dialog.img-lightbox-dialog::backdrop {
+  dialog.img-lightbox-dialog::backdrop,
+  dialog.gacha-dialog,
+  dialog.gacha-dialog::backdrop {
     transition-duration: 0.08s;
+  }
+}
+
+/* Blind-Box Booster Pack Foil & Holographic Card Tilt Sheen */
+.gacha-pack-foil {
+  background:
+    repeating-linear-gradient(
+      90deg,
+      rgba(255, 255, 255, 0.025) 0px,
+      rgba(255, 255, 255, 0.025) 1px,
+      transparent 1px,
+      transparent 4px
+    ),
+    radial-gradient(circle at 22% 18%, rgba(56, 189, 248, 0.18), transparent 46%),
+    radial-gradient(circle at 82% 80%, rgba(255, 122, 77, 0.18), transparent 48%),
+    linear-gradient(155deg, #171c28 0%, #0d1018 55%, #151924 100%);
+}
+
+.gacha-holo-glare {
+  pointer-events: none;
+  background:
+    radial-gradient(
+      340px circle at var(--gx, 50%) var(--gy, 40%),
+      rgba(255, 255, 255, 0.18),
+      transparent 55%
+    ),
+    linear-gradient(
+      115deg,
+      transparent 20%,
+      rgba(56, 189, 248, 0.14) 38%,
+      rgba(255, 122, 77, 0.13) 54%,
+      rgba(167, 139, 250, 0.14) 68%,
+      transparent 82%
+    );
+  mix-blend-mode: overlay;
+  opacity: 0.72;
+  transition: opacity 0.2s ease;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes gacha-seam-sheen {
+    0% {
+      transform: translateX(-120%);
+    }
+    100% {
+      transform: translateX(220%);
+    }
+  }
+
+  .gacha-seam-pulse {
+    animation: gacha-seam-sheen 2.8s cubic-bezier(0.25, 1, 0.5, 1) infinite;
   }
 }
 
