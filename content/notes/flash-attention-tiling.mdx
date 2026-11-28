@@ -1,0 +1,128 @@
+---
+title: "FlashAttention 第一性原理：从 HBM 带宽墙到 Online Softmax 分块"
+subtitle: "为什么减少 90% 的中间显存读写，比单纯追求更高的 FLOPS 更决定 Attention 算子的真实速度？"
+date: "2026-11-22"
+topic: "Kernel & CUDA"
+tags: ["FlashAttention", "Triton", "HBM/SRAM", "Tiling", "Online Softmax"]
+depth: "Kernel"
+readingTime: "14 min"
+featured: true
+keyFormula: "O_i = \\text{diag}(l_i)^{-1} \\sum_j e^{S_{ij} - m_i} V_j"
+summary: "从 GPU 存储层次结构出发，完整推导 Online Softmax 的数学不变式，并结合 Triton 分块核代码剖析如何将标准 Attention 从 O(N²) HBM IO 压缩至 O(N)。"
+---
+
+如果只看算术复杂度，标准 Self-Attention 与 FlashAttention 做的数学运算量几乎完全相同，甚至 FlashAttention 在反向传播时还会故意重算（Recomputation）一部分数值。但它却能在长序列上带来 **3×–5×** 的真实加速，同时把显存占用从 $O(N^2)$ 压到 $O(N)$。
+
+理解这一反直觉现象的钥匙不在数学公式本身，而在 GPU 芯片内部**计算单元与存储层次的极度不对称**。
+
+## 为什么标准 Attention 会撞上内存墙
+
+在现代 GPU（例如 NVIDIA H100 SXM）上，FP16 Tensor Core 峰值算力高达 **989 TFLOPS**，而高带宽显存 HBM3 的带宽为 **3.35 TB/s**。计算一下两者的算术强度拐点（Ridge Point）：
+
+$$
+\text{Ridge Point} = \frac{989 \times 10^{12}\ \text{FLOP/s}}{3.35 \times 10^{12}\ \text{Byte/s}} \approx 295\ \text{FLOP/Byte}
+$$
+
+这意味着：每从 HBM 读写 1 个字节，SM 必须执行至少 295 次浮点运算（即每个 FP16 元素约 590 次运算），才能把 Tensor Core 喂饱。<Sidenote id="1" label="SRAM 与 HBM 的量级差">H100 的片上 Shared Memory / L1（SRAM）总容量虽只有每 SM 256 KB，但聚合片上带宽高达 ~33 TB/s，比 HBM3 快整整一个数量级。Kernel 融合的本质，就是把尽可能多的中间步骤锁死在 SRAM 里。</Sidenote>
+
+然而，朴素实现的标准 Attention 却把庞大的中间矩阵 $S = QK^T \in \mathbb{R}^{N \times N}$ 与 $P = \text{softmax}(S) \in \mathbb{R}^{N \times N}$ 来回写回 HBM：
+
+1. 读取 $Q, K$，计算 $S = QK^T$，**写回 $S$ 到 HBM**（$O(N^2)$ IO）。
+2. 从 HBM **读取 $S$**，逐行做 Softmax，**写回 $P$ 到 HBM**（$O(N^2)$ IO）。
+3. 从 HBM **读取 $P, V$**，计算 $O = PV$，写回 $O$（$O(N^2)$ IO）。
+
+Softmax 和 Dropout 都是典型的逐元素（Element-wise）操作，算术强度不足 `5 FLOP/Byte`。它们成了整个链路上的交通拥堵点，让 989 TFLOPS 的计算引擎在绝大多数时间里都在干等 HBM。
+
+<Callout type="hardware" title="硬件直觉：不要在 HBM 里物化 N×N 矩阵">
+当序列长度 $N = 8192$、Head 数 $H = 32$、Batch $B = 8$ 时，仅单层一个 FP16 的注意力矩阵 $S$ 就要吃掉 $8 \times 32 \times 8192^2 \times 2\ \text{Bytes} = 32\ \text{GB}$ 显存——比模型参数本身还大。FlashAttention 的核心信仰只有一句话：**永远不要把 $N \times N$ 矩阵写进 HBM**。
+</Callout>
+
+## Online Softmax 的数学不变式
+
+要把 Attention 融合成单个 Kernel，最大拦路虎是 **Softmax 的全局归一化分母**：
+
+$$
+\text{softmax}(x_j) = \frac{e^{x_j - m}}{\sum_{k=1}^{N} e^{x_k - m}}, \quad m = \max_k x_k
+$$
+
+看起来似乎必须先扫完一整行全部 $N$ 个元素才能知道全局最大值 $m$ 和分母，这就会逼着我们把 $S$ 存下来。但借助 **Online Softmax（在线归约）** 技巧，我们可以按 Block 增量维护两个状态量：**局部最大值 $m_i$** 与 **局部指数和 $l_i$**。
+
+假设当前已经处理完前一个 $K, V$ 分块，得到了状态 $(m_{\text{old}}, l_{\text{old}}, O_{\text{old}})$；现在读入新的分块 $K_j, V_j$，算出局部分数块 $S_{ij} = Q_i K_j^T$：
+
+$$
+\begin{aligned}
+m_{ij} &= \text{rowmax}(S_{ij}) \\
+m_{\text{new}} &= \max(m_{\text{old}}, m_{ij}) \\
+\alpha &= e^{m_{\text{old}} - m_{\text{new}}}, \quad \beta = e^{m_{ij} - m_{\text{new}}} \\
+l_{\text{new}} &= \alpha \cdot l_{\text{old}} + \beta \cdot \text{rowsum}(e^{S_{ij} - m_{ij}}) \\
+O_{\text{new}} &= \alpha \cdot O_{\text{old}} + \text{diag}(\beta) \cdot e^{S_{ij} - m_{ij}} V_j
+\end{aligned}
+$$
+
+注意这里的妙处：我们在循环内部**甚至不需要每一步都除以 $l_{\text{new}}$**（这是 FlashAttention-2 的关键改进），只需要在所有 $K_j, V_j$ 分块遍历完毕后，统一做一次缩放：
+
+$$
+O_i = \text{diag}(l_{\text{final}})^{-1} O_{\text{final}}
+$$
+
+<Sidenote id="2" label="数值稳定性">由于始终减去当前已知的最大值 $m_{\text{new}}$，指数项的幂次永远 $\le 0$，因此 $e^{(\cdot)} \in (0, 1]$，彻底避免了 FP16/BF16 下 `exp` 上溢变成 `NaN` 的灾难。</Sidenote>
+
+## Triton 算子实现核心骨架
+
+在 FlashAttention-2 的循环顺序中，外层并行维度绑定到 `(Batch, Head, Q_Block)`，内层串行遍历 `K/V` 分块。这样做可以让 $Q_i$ 和累加器 `acc` 全程驻留在当前线程块的**寄存器（Registers）**中，连 Shared Memory 都无需频繁换出：
+
+```python title="flash_attn_v2_fwd.py" showLineNumbers {13-22}
+import triton
+import triton.language as tl
+
+@triton.jit
+def _fwd_kernel(
+    Q, K, V, Out,
+    sm_scale,
+    stride_qm, stride_qk,
+    stride_kn, stride_kk,
+    N_CTX,
+    BLOCK_M: tl.constexpr, BLOCK_N: tl.constexpr, HEAD_DIM: tl.constexpr,
+):
+    start_m = tl.program_id(0)
+    # 1. 初始化驻留在寄存器中的状态变量
+    m_i = tl.zeros([BLOCK_M], dtype=tl.float32) - float("inf")
+    l_i = tl.zeros([BLOCK_M], dtype=tl.float32) + 1.0
+    acc = tl.zeros([BLOCK_M, HEAD_DIM], dtype=tl.float32)
+
+    q = tl.load(Q + start_m * BLOCK_M * stride_qm + ...)  # 仅加载一次 Q_i
+
+    # 2. 内循环流式遍历 K, V 分块
+    for start_n in range(0, N_CTX, BLOCK_N):
+        k = tl.load(K + start_n * stride_kn + ...)
+        qk = tl.dot(q, tl.trans(k)) * sm_scale
+
+        m_ij = tl.maximum(m_i, tl.max(qk, 1))
+        p = tl.math.exp2((qk - m_ij[:, None]) * 1.44269504)  # 借助 log2(e) 走硬件快速 exp2
+        alpha = tl.math.exp2((m_i - m_ij) * 1.44269504)
+
+        l_i = l_i * alpha + tl.sum(p, 1)
+        acc = acc * alpha[:, None]
+        v = tl.load(V + start_n * stride_kn + ...)
+        acc = tl.dot(p.to(tl.float16), v, acc)
+        m_i = m_ij
+
+    # 3. 循环结束统一归一化并写回 HBM
+    acc = acc / l_i[:, None]
+    tl.store(Out + start_m * BLOCK_M * stride_qm + ..., acc.to(tl.float16))
+```
+
+仔细看第 27 行和第 28 行的小细节：为什么用 `tl.math.exp2(x * 1.44269504)` 而不是直接 `tl.exp(x)`？因为在 NVIDIA GPU 的 SFU（Special Function Unit）硬件指令集里，只有原生的 `MUFU.EX2`（以 2 为底的指数指令），自然指数 $e^x$ 在底层本身也要编译成乘以 $\log_2 e$ 再调 `ex2`。提前把常数折叠进去，就能省掉关键路径上的乘法指令。
+
+## 从 FA2 到 FA3：Hopper 异步流水线
+
+到了 Hopper（H100）之后，算力暴涨而带宽增速放缓，纯粹在单个 Warp 里串行“加载 → 算 QK → Softmax → 算 PV”会导致 Tensor Core 在 Softmax 阶段出现空泡（Bubble）。FlashAttention-3 引入了两个架构级武器：
+
+- **Warp Specialization + TMA 异步拷贝**：把线程块里的 Warp 拆成 Producer 和 Consumer，让 TMA 硬件单元在后台静默把下一块 $K_{j+1}, V_{j+1}$ 拉进 Shared Memory，完全不占用计算指令发射槽。
+- **Ping-Pong 调度与 WGMMA 重叠**：两组 Consumer Warp 交替执行 WGMMA 与高延迟的 `exp2` Softmax 计算，将 Softmax 延迟掩盖在另一组 Warp 的矩阵乘周期中，使 FP16 实测利用率从 FA2 的 ~35% 跃升至 **75% 以上**。
+
+<Callout type="intuition" title="总结给工程实践的三条原则">
+1. **先算 Roofline，再写 Kernel**：优化任何算子前，先看它的瓶颈在 Compute 还是 HBM IO。  
+2. **用少量重算换海量访存**：重算一遍 $S_{ij}$ 的代价远低于把它写回 HBM 再读出来。  
+3. **让数据顺着存储金字塔流动**：Register → SRAM/SMEM → L2 → HBM，越往上停留越久，吞吐越高。
+</Callout>

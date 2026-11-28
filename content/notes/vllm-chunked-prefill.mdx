@@ -1,0 +1,567 @@
+---
+title: "Chunked Prefill"
+subtitle: "LLM 推理主要有两个阶段："
+date: "2026-09-24"
+topic: "Inference Engine"
+tags: ["vLLM","Inference Engine"]
+depth: "Architecture"
+readingTime: "9 min"
+featured: false
+summary: "LLM 推理主要有两个阶段："
+---
+## 1. Chunked Prefill 解决什么问题
+
+LLM 推理主要有两个阶段：
+
+```
+Prefill
+↓
+一次处理大量 Prompt Token
+↓
+Compute Bound
+
+Decode
+↓
+每一步通常生成 1 个 Token
+↓
+Memory Bound
+```
+
+在 Continuous Batching 中，Prefill 和 Decode 请求可能被放到同一个计算 Step。
+
+如果突然加入一个很长的 Prompt：
+
+```
+Decode A：1 Token
+Decode B：1 Token
+Decode C：1 Token
+Prefill D：4000 Token
+```
+
+那么这一 Step 的耗时会被 **4000 Token 的 Prefill** 大幅拉长。
+
+结果：
+
+```
+原本：
+
+Decode → Decode → Decode → Decode
+  快       快       快       快
+
+加入长 Prefill：
+
+Decode → Decode → [长时间卡顿] → Decode
+```
+
+用户会感觉生成过程突然卡住，即：
+
+> **TPOT（Time Per Output Token）出现较大的延迟尖刺。**
+
+Chunked Prefill 就是为了解决长 Prefill 对 Decode 的干扰。
+
+## 2. 核心思想
+
+Chunked Prefill：
+
+> **不再要求一个长 Prompt 在一个 Step 内完成全部 Prefill，而是把它拆成多个 Chunk，分散到多个 Step 中执行。**
+
+例如：
+
+```
+Prompt = 4096 Tokens
+Chunk Size = 512
+```
+
+拆成：
+
+```
+Chunk 1：512
+Chunk 2：512
+Chunk 3：512
+...
+Chunk 8：512
+```
+
+然后与 Decode 请求混合执行：
+
+```
+Step 1：
+
+Decode A
+Decode B
+Decode C
++
+Prefill Chunk 1
+
+
+Step 2：
+
+Decode A
+Decode B
+Decode C
++
+Prefill Chunk 2
+
+
+Step 3：
+
+Decode A
+Decode B
+Decode C
++
+Prefill Chunk 3
+```
+
+这样长 Prefill 不会一次占据整个计算 Step。
+
+本质上就是：
+
+```
+一次巨大的计算峰值
+
+        ███████████████
+
+变成
+
+███   ███   ███   ███
+```
+
+从而让 Decode 更稳定地持续生成 Token。
+
+## 3. Token Budget
+
+实现 Chunked Prefill 的关键是：
+
+> **Token Budget（Token 预算）**
+
+调度器规定：
+
+```
+每一个 Step 最多处理 N 个 Token
+```
+
+例如：
+
+```
+token_budget = 2048
+```
+
+Decode 请求：
+
+```
+每个请求通常占 1 Token
+```
+
+Prefill：
+
+```
+根据剩余 Budget 决定这一轮处理多少 Token
+```
+
+因此：
+
+```
+Decode Token 数
++
+Prefill Token 数
+≤
+Token Budget
+```
+
+例如：
+
+```
+Token Budget = 1024
+
+8 个 Decode 请求
+↓
+占用 8 Token
+
+剩余：
+
+1024 - 8 = 1016 Token
+
+↓
+最多再处理 1016 个 Prefill Token
+```
+
+如果 Prompt 还有 4000 Token：
+
+```
+只处理前 1016 个
+
+剩余部分
+↓
+下一 Step 继续
+```
+
+所以 Chunk 实际上就是被 **Token Budget 自动截出来的**。
+
+## 4. vLLM V1 的统一调度
+
+vLLM V1 一个很重要的设计是：
+
+> **调度器不再严格区分 Prefill 和 Decode，而统一看成“这个请求本轮需要处理多少 Token”。**
+
+例如：
+
+```
+{
+    Request A: 1,      # Decode
+    Request B: 1,      # Decode
+    Request C: 512,    # Prefill Chunk
+    Request D: 128     # 短 Prompt Prefill
+}
+```
+
+只要满足：
+
+```
+所有 Token 数之和
+≤
+Token Budget
+```
+
+就可以放入当前 Step。
+
+因此在调度器看来：
+
+```
+Decode
+Prefill
+Chunked Prefill
+Speculative Decoding
+```
+
+本质都可以统一成：
+
+```
+Request
+    ↓
+这一 Step 要处理多少 Token？
+```
+
+这就是 **统一 Token Budget 调度**。
+
+## 5. Chunk 是怎么产生的？
+
+核心逻辑可以简化成：
+
+```
+num_tokens = min(
+    request_remaining_tokens,
+    token_budget
+)
+```
+
+例如：
+
+```
+Prompt 剩余：
+
+4000 Token
+
+当前 Step 剩余 Budget：
+
+512 Token
+```
+
+那么：
+
+```
+num_tokens = min(4000, 512)
+
+           = 512
+```
+
+于是这一轮：
+
+```
+处理 512 Token
+```
+
+剩余：
+
+```
+3488 Token
+```
+
+下一轮继续处理。
+
+因此：
+
+> **Chunked Prefill 并不一定需要显式“先把 Prompt 切块”，而是调度时被剩余 Token Budget 自然截断形成 Chunk。**
+
+## 6. 如何记录 Prefill 进度？
+
+每个请求需要记录：
+
+```
+num_computed_tokens
+```
+
+表示已经计算了多少 Token。
+
+例如：
+
+```
+总 Prompt：
+
+4096 Token
+
+第一次 Prefill：
+
+num_computed_tokens = 512
+
+第二次：
+
+num_computed_tokens = 1024
+
+第三次：
+
+num_computed_tokens = 1536
+
+...
+```
+
+直到：
+
+```
+num_computed_tokens
+=
+num_prompt_tokens
+```
+
+说明 Prefill 完成。
+
+之后请求自然进入：
+
+```
+每 Step + 1 Token
+↓
+Decode
+```
+
+所以从统一调度角度来看：
+
+> Prefill → Decode 并不一定需要一个非常明确的“阶段切换”，本质只是请求每一步需要计算的 Token 数发生了变化。
+
+## 7. Chunked Prefill 的优点
+
+### ① 降低 Decode 的 TPOT 抖动
+
+避免：
+
+```
+超长 Prefill
+↓
+独占一个 Step
+↓
+所有 Decode 请求被卡住
+```
+
+变成：
+
+```
+小块 Prefill
++
+Decode
+↓
+每一步计算量更加稳定
+```
+
+因此输出 Token 会更加平滑。
+
+### ② 长 Prompt 不再严重干扰其他请求
+
+非常适合：
+
+```
+长文档问答
+RAG
+长上下文推理
+高并发在线服务
+```
+
+因为这些场景容易出现：
+
+```
+短请求
++
+超长 Prompt 请求
+```
+
+混合运行。
+
+### ③ 更容易统一调度
+
+通过 Token Budget：
+
+```
+Prefill
+Decode
+Speculative Decoding
+```
+
+都可以统一成：
+
+```
+每个 Request 本轮处理 N 个 Token
+```
+
+调度器结构更加统一。
+
+## 8. 代价
+
+Chunked Prefill 并不是没有代价。
+
+长 Prompt 原本可能：
+
+```
+一次 Prefill 完成
+↓
+立即 Decode
+```
+
+现在变成：
+
+```
+Chunk 1
+↓
+Chunk 2
+↓
+Chunk 3
+↓
+...
+↓
+Prefill 完成
+↓
+Decode
+```
+
+因此这个长 Prompt 自己的：
+
+```
+TTFT（Time To First Token）
+```
+
+可能略微增加。
+
+所以它本质上是一个权衡：
+
+```
+牺牲一点长请求 TTFT
+
+换取
+
+大量 Decode 请求更稳定的 TPOT
+```
+
+重点优化的是：
+
+> **在线推理的延迟稳定性，而不是单纯追求 Prefill 的峰值速度。**
+
+## 9. Token Budget 大小的影响
+
+核心参数：
+
+```
+max_num_batched_tokens
+```
+
+也就是一个 Step 最大允许处理多少 Token。
+
+### Token Budget 较大
+
+```
+一次处理更多 Token
+↓
+GPU 利用率更高
+↓
+吞吐量可能更高
+
+但
+
+单个 Step 更重
+↓
+Decode TPOT 可能增大
+```
+
+### Token Budget 较小
+
+```
+每个 Step 计算量更稳定
+↓
+Decode TPOT 更平滑
+
+但
+
+每一步处理的工作减少
+↓
+总体吞吐可能下降
+```
+
+因此这是：
+
+```
+Throughput
+    ↕
+Latency / TPOT
+```
+
+之间的权衡。
+
+## 10. 适用场景
+
+比较适合：
+
+```
+Prompt 长度差异很大
+长上下文 / 长文档 RAG
+Prefill + Decode 混合运行
+在线聊天服务
+对 TPOT 稳定性要求较高
+```
+
+收益较小：
+
+```
+Prompt 都很短
+纯离线 Batch 推理
+只关心总吞吐、不关心延迟抖动
+```
+
+## 11. 一句话理解
+
+> **Chunked Prefill = 把长 Prompt 的 Prefill 拆成多个小块，分散到多个推理 Step 中，并和 Decode 请求一起调度，避免一次巨大的 Prefill 阻塞正在生成的请求，从而降低 TPOT 抖动。**
+
+结合前面几个技术，可以这样记：
+
+```
+Paged Attention
+→ KV Cache 怎么高效存
+
+Prefix Cache
+→ 已有 KV Cache 怎么复用
+
+Continuous Batching
+→ 请求怎么动态进出 Batch
+
+Chunked Prefill
+→ 长 Prefill 怎么避免阻塞 Decode
+```
+
+而 vLLM V1 更进一步：
+
+```
+所有请求
+   ↓
+统一转换成
+“这一 Step 处理多少 Token”
+   ↓
+Token Budget
+   ↓
+统一调度
+```
+
+补充：**Chunked Prefill 将一个长请求的 Prefill 拆成多个 Chunk；在该请求完成全部 Prefill 之前不能开始自身的 Decode，但这些 Prefill Chunk 可以与其他已完成 Prefill 请求的 Decode Token 在同一个 Step 中批量执行。**

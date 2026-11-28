@@ -1,0 +1,82 @@
+---
+title: "LLM 推理显存解剖学：KV Cache 估算、GQA 与 PagedAttention"
+subtitle: "如何精确计算任意长上下文模型的显存账单，以及虚拟内存分页思想如何彻底消除推理碎片？"
+date: "2026-11-15"
+topic: "Inference Engine"
+tags: ["KV Cache", "PagedAttention", "vLLM", "GQA", "Memory"]
+depth: "Architecture"
+readingTime: "12 min"
+featured: false
+keyFormula: "\\text{Mem}_{KV} = 2 \\cdot B \\cdot S \\cdot L \\cdot n_{kv} \\cdot d_h \\cdot b_{dtype}"
+summary: "拆解自回归解码中 KV Cache 的线性膨胀公式，解释 MQA/GQA 对显存带宽的压缩效应，并内嵌可实时调节参数的 HBM 显存计算器。"
+---
+
+在大语言模型（LLM）推理服务中，有一个极易踩坑的现象：**一张 80GB 的 H100 明明已经装下了 14GB 的 7B 模型权重，为什么并发稍微一高、上下文一拉长就瞬间 OOM（Out of Memory）？**
+
+罪魁祸首几乎永远是 **KV Cache** —— 随着请求并发数（Batch Size）与上下文长度（Context Length）动态膨胀的运行时状态。
+
+## KV Cache 显存账单的精确公式
+
+在自回归解码阶段，第 $t$ 个 Token 生成时，Attention 层需要与前面 $1 \dots t-1$ 个历史 Token 计算相似度。如果不缓存历史 Key 和 Value 向量，每生成一个新 Token 都要重算整条序列的投影，时间复杂度会退化成 $O(N^2)$。
+
+缓存之后，每一个 Token 在每一层都要保存一份 Key 和 Value 向量，其显存占用为：
+
+$$
+\text{Mem}_{\text{KV}} = \underbrace{2}_{\text{K \& V}} \times B \times S \times L \times n_{\text{kv}} \times d_{\text{head}} \times \text{sizeof}(\text{dtype})
+$$
+
+其中：
+- $B$：当前正在推理的并发请求数（Batch Size）
+- $S$：平均（或最大）序列长度（Prompt + Generated）
+- $L$：Transformer 层数（`num_hidden_layers`）
+- $n_{\text{kv}}$：Key/Value 注意力头数（在 GQA 中显著小于 Query 头数 $n_q$）
+- $d_{\text{head}}$：单个头的维度（通常为 `128`）
+
+<Sidenote id="1" label="GQA 的真正收益">Llama-3 70B 共有 64 个 Query Head，但只保留了 8 个 KV Head（8:1 分组）。这不仅把 KV Cache 容量直接打了一折（1/8），更重要的是在 Decode 阶段把 HBM 读入量也减少了 87.5%，直接拉升单卡最大并发。</Sidenote>
+
+## 交互式显存实验台
+
+你可以直接在下方调节模型预设、并发数、上下文长度和量化精度，直观感受在单卡 **80 GB HBM** 预算下，模型权重与 KV Cache 各自吞噬了多少空间：
+
+<KVCacheCalculator />
+
+## 为什么传统连续分配会浪费 60% 显存？
+
+早期推理框架（如初代 FasterTransformer）在请求刚进来时，会按 `max_seq_len` 为每个请求预先向 CUDA 申请一块**连续的显存块**。这种做法会制造三类严重浪费：
+
+1. **内部碎片（Internal Fragmentation）**：请求声明最大长度 8192，但模型可能在生成第 512 个 Token 时就输出了 `<EOS>`，剩下 7680 个槽位白白锁死。
+2. **外部碎片（External Fragmentation）**：不同长度的请求释放后，显存里留下大量不连续的小空洞，无法拼给新来的长序列请求。
+3. **预留浪费（Reservation）**：系统必须为潜在的 Beam Search 或多轮对话预留空间，导致实际有效利用率（Effective Utilization）往往不足 **40%**。
+
+## PagedAttention：把操作系统的虚拟内存搬进 GPU
+
+vLLM 提出的 **PagedAttention** 灵感极其纯粹：既然操作系统早已用 **Virtual Memory + Page Table** 解决了物理内存连续性的问题，为什么 KV Cache 不能分页？
+
+1. 将连续的逻辑 KV 序列切分成固定大小的 **KV Block**（例如每块存 `block_size = 16` 个 Token 的 K/V）。
+2. 在 GPU 显存里预先开辟一个统一的物理显存池（Block Pool），所有请求按需从中领用离散的物理块。
+3. 为每个请求维护一张轻量级的 **Block Table**（逻辑块号 → 物理块号映射表），在 Attention Kernel 内部通过间接寻址拼出完整上下文。
+
+```python title="paged_attention_lookup.py" showLineNumbers {8-15}
+# 逻辑块地址 -> 物理块地址的典型映射视角
+class SequenceBlockTable:
+    def __init__(self, block_size: int = 16):
+        self.block_size = block_size
+        self.physical_blocks: list[int] = []  # e.g., [7, 1, 19, 4]
+
+    def get_slot(self, token_idx: int) -> tuple[int, int]:
+        logical_block = token_idx // self.block_size
+        block_offset = token_idx % self.block_size
+        # 即使物理显存块 7 与 19 完全不连续，Kernel 也能精确寻址
+        physical_block = self.physical_blocks[logical_block]
+        return physical_block, block_offset
+```
+
+<Callout type="derivation" title="Copy-on-Write 与前缀共享的副产品">
+一旦引入了 Block Table，**多请求共享系统前缀（Prefix Caching）** 几乎成了免费赠品：多个请求只需把逻辑块 `0, 1, 2` 指向同一个物理块，并把该物理块的引用计数 `ref_count` 加一即可。只有当某个分支需要改写尾部块时，才触发 Copy-on-Write 分配新块。
+</Callout>
+
+## 工程边界：PagedAttention 并非零代价
+
+在写底层算子或评估推理引擎时，也要清醒看到分页机制引入的开销：
+- **非连续访存与间接寻址**：Kernel 每读一个 Block 都要先查一次 `block_table`，使得指令发射和寄存器压力略高于连续内存版本。
+- **GQA/MLA 的演进方向**：DeepSeek-V2/V3 的 **MLA（Multi-Head Latent Attention）** 直接通过低秩压缩把每个 Token 的 KV 缓存压成单一的潜向量 $c_t^{KV}$，配合吸收矩阵技巧（Weight Absorption），从数学结构上把 KV Cache 再压缩了一个数量级——**算法降维与系统分页两者结合，才是当代长文本推理的终极答案**。

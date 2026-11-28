@@ -1,0 +1,85 @@
+---
+title: "链式 Hash 必要性——面试回答"
+subtitle: "假设 block_size = 4："
+date: "2026-10-05"
+topic: "Inference Engine"
+tags: ["vLLM","Inference Engine"]
+depth: "Architecture"
+readingTime: "4 min"
+featured: false
+summary: "假设 block_size = 4："
+---
+假设 `block_size = 4`：
+
+- Prompt A：`[I, like, cats, ., I, dislike, dogs, .]`
+- Prompt B：`[I, dislike, dogs, .]`
+
+A 可以分成两个 Block：
+
+```text
+A0 = [I, like, cats, .]
+A1 = [I, dislike, dogs, .]
+```
+
+而 B 只有一个：
+
+```text
+B0 = [I, dislike, dogs, .]
+```
+
+如果 hash 只由当前 Block 的 token 决定，那么：
+
+```text
+hash(A1) == hash(B0)
+```
+
+于是 B 在做 Prefix Cache 查询时，会错误地认为 A1 的 KV Cache 可以直接复用。
+
+问题在于：**KV Cache 不只由当前 Block 的 token 决定，还与它前面的完整上下文有关。**
+
+A1 在计算时前面已经有：
+
+```text
+[I, like, cats, .]
+```
+
+而 B0 是从空前缀开始计算的。
+
+虽然 A1 和 B0 的 token 完全相同，但从第二层 Transformer 开始，它们的 hidden state 已经因为前序 Attention 看到的上下文不同而不同，因此对应的 K/V 也不同。对于使用 RoPE 的模型，由于 A1 和 B0 所处 position 也不同，第一层的 K 通常就已经不同。
+
+所以如果 B 直接复用 A1 的 KV，就相当于把“在 `I like cats.` 上下文中计算出来的 KV”当成了 B 自己的 KV，后续 Decode 会基于错误的上下文做 Attention，最终产生错误结果。
+
+因此 Prefix Cache 的 key 不能只描述“当前 Block 是什么”，还必须描述：
+
+> “当前 Block 是在什么完整前缀下产生的。”
+
+链式 hash 正是为了解决这个问题：
+
+```text
+H0 = hash(A0)
+H1 = hash(H0 || A1)
+```
+
+因此 A1 的 hash 是：
+
+```text
+hash(hash(A0) || A1)
+```
+
+而 B0 是：
+
+```text
+hash(B0)
+```
+
+即使：
+
+```text
+A1.tokens == B0.tokens
+```
+
+它们的 hash 仍然不同，因此不会发生错误的 KV Cache 共享。
+
+一句话总结：
+
+**KV Cache 是“某段 token 在特定前缀上下文下的计算结果”，而不是只由当前 Block 的 token 决定，所以 Prefix Cache 必须使用链式 hash，把完整前缀信息编码进 Block 的 cache key。**

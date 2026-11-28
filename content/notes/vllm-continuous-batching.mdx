@@ -1,0 +1,224 @@
+---
+title: "Continuous Batching"
+subtitle: "传统推理通常使用 Static Batching（静态批处理）。"
+date: "2026-09-24"
+topic: "Inference Engine"
+tags: ["vLLM","Inference Engine"]
+depth: "Architecture"
+readingTime: "4 min"
+featured: false
+summary: "传统推理通常使用 Static Batching（静态批处理）。"
+---
+## 1. Continuous Batching 解决什么问题
+
+传统推理通常使用 **Static Batching（静态批处理）**。
+
+假设同时处理三个请求：
+
+```
+A：生成 100 Token
+B：生成 20 Token
+C：生成 50 Token
+```
+
+组成 Batch 后：
+
+```
+Step 1
+A B C
+
+Step 2
+A B C
+
+...
+
+Step 20
+A B C
+```
+
+此时 B 已经结束，但传统 Batch 往往要等其他请求：
+
+```
+Step 21
+A - C
+
+...
+
+Step 50
+A - -
+
+...
+
+Step 100
+A
+```
+
+GPU 中很多计算位置被浪费。
+
+Continuous Batching 的目标就是：
+
+> **请求完成后立即移出 Batch，并马上加入新的请求。**
+
+## 2. 核心思想
+
+传统 Static Batching：
+
+```
+Batch 形成
+   ↓
+整个 Batch 执行完成
+   ↓
+下一批请求
+```
+
+Continuous Batching：
+
+```
+每完成一次 Decode Step
+        ↓
+检查哪些请求已经完成
+        ↓
+移除完成请求
+        ↓
+加入新的等待请求
+        ↓
+继续下一步 Decode
+```
+
+因此 Batch 是不断动态变化的。
+
+## 3. 示例
+
+初始：
+
+```
+Batch:
+
+A
+B
+C
+```
+
+经过若干 Decode Step 后 B 完成：
+
+```
+A
+C
+```
+
+立即加入新请求 D：
+
+```
+A
+C
+D
+```
+
+C 完成后：
+
+```
+A
+D
+```
+
+再加入 E：
+
+```
+A
+D
+E
+```
+
+因此 GPU 不需要等待整个 Batch 中最慢的请求结束。
+
+## 4. 主要特点
+
+### ① 请求可以动态加入和退出 Batch
+
+Batch 不再固定：
+
+```
+[A B C]
+   ↓
+[A C D]
+   ↓
+[A D E]
+```
+
+所以也叫：
+
+> **Iteration-Level Scheduling**
+
+即每一次 Decode Iteration 都可以重新调度请求。
+
+### ② 提高 GPU 利用率
+
+请求完成后立即补充新请求：
+
+```
+空闲 Slot
+   ↓
+新请求加入
+   ↓
+GPU 持续工作
+```
+
+减少空闲计算资源。
+
+### ③ 提高系统吞吐量
+
+相同 GPU 可以在单位时间内处理更多请求：
+
+```
+Throughput ↑
+GPU Utilization ↑
+```
+
+因此 Continuous Batching 是现代 LLM Serving 系统的重要技术。
+
+### ④ 非常适合自回归生成
+
+LLM Decode 阶段每一步通常只生成一个 Token：
+
+```
+Token 1
+Token 2
+Token 3
+...
+```
+
+每生成一个 Token 就天然产生一次调度机会，因此非常适合 Continuous Batching。
+
+## 5. 和 Paged Attention 的关系
+
+两者解决的问题不同：
+
+```
+Paged Attention
+↓
+解决 KV Cache 显存管理问题
+
+Continuous Batching
+↓
+解决请求调度和 GPU 利用率问题
+```
+
+但它们可以很好地配合：
+
+```
+Paged Attention
+      +
+Continuous Batching
+      ↓
+更高显存利用率
+      +
+更高 GPU 利用率
+      ↓
+更高 LLM Serving 吞吐量
+```
+
+这也是 **vLLM** 等推理框架的重要设计思想。
+
+## 6. 一句话理解
+
+> **Continuous Batching = 每个 Decode Step 都重新组织 Batch，完成的请求立即退出，新请求立即加入，从而避免等待整个 Batch 结束，提高 GPU 利用率和推理吞吐量。**

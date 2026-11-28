@@ -1,0 +1,237 @@
+---
+title: "04介绍KV Cache量化"
+subtitle: "KV Cache 量化是针对大模型推理阶段 KV Cache 显存占用过大的优化方法，通过将 FP16/BF16 的 Key、Value 缓存压缩成 INT8 或 INT4，并保存 scale 在计算 attention 时反量化。"
+date: "2026-10-11"
+topic: "Quantization"
+tags: ["Quantization","Model Compression"]
+depth: "Deep Dive"
+readingTime: "8 min"
+featured: false
+summary: "KV Cache 量化是针对大模型推理阶段 KV Cache 显存占用过大的优化方法，通过将 FP16/BF16 的 Key、Value 缓存压缩成 INT8 或 INT4，并保存 scale 在计算 attention 时反量化。"
+---
+### 1. 介绍一下 KV Cache 量化 
+
+KV Cache 量化是针对大模型推理阶段 KV Cache 显存占用过大的优化方法，通过将 FP16/BF16 的 Key、Value 缓存压缩成 INT8 或 INT4，并保存 scale 在计算 attention 时反量化。
+
+它主要用于降低长上下文场景下 KV Cache 的显存压力，提高 batch size 和吞吐。
+
+相比权重量化，KV Cache 属于动态 activation，分布随输入变化，对量化误差更敏感，因此通常采用 per-token、per-channel 或 per-group 等更细粒度量化方法。代表方法包括 KIVI 等。与 PagedAttention 结合可以进一步提升 LLM serving 效率
+
+
+
+### 2.KV Cache 量化和权重量化有什么区别？
+
+| 对比维度 | 权重量化               | KV Cache 量化              |
+| -------- | ---------------------- | -------------------------- |
+| 量化对象 | 模型参数               | 历史 Token 的 K、V         |
+| 数据特点 | 静态固定               | 随输入动态生成             |
+| 量化时机 | 通常离线               | 通常推理时在线             |
+| 主要收益 | 降低模型权重显存和带宽 | 降低缓存显存和带宽         |
+| 主要难点 | 权重离群值、量化误差   | 动态分布、精度和运行时开销 |
+
+面试重点：KV Cache 本质上属于动态激活数据，因此其量化面临动态范围变化的问题。
+
+
+
+### 3.KV Cache 量化能节省多少显存？
+
+核心回答：
+
+KV Cache 的理论存储量为：
+
+\[ M_&#123;KV&#125;=2\times B\times S\times L\times H_&#123;kv&#125;\times D\times b \]
+
+其中 \(b\) 表示每个元素的字节数。
+
+以 FP16 KV Cache 为基准：
+
+| 精度      | 每元素大小 | 理论缓存显存节省 |
+| --------- | ---------- | ---------------- |
+| FP16/BF16 | 2 Bytes    | 0%               |
+| FP8/INT8  | 1 Byte     | 50%              |
+| INT4      | 0.5 Byte   | 75%              |
+| INT2      | 0.25 Byte  | 87.5%            |
+
+实际显存节省会略小，因为还需要存储 Scale、Zero Point 等元数据，且可能保留部分高精度缓存。
+
+注意：这里减少的是 KV Cache 显存，而不是整个模型的显存。
+
+
+
+
+
+### 4.KV Cache 量化的具体流程是什么？
+
+核心回答：
+
+KV Cache 量化主要分成两个阶段。
+
+1. 写入缓存时：
+
+- 计算当前 Token 的 K、V。
+- 根据 Scale 将 FP16/BF16 转换成 INT8、FP8 等格式。
+- 将量化结果存入 KV Cache。
+
+2. 读取缓存时：
+
+- 从 HBM 加载量化后的 K、V。
+- 根据 Scale 进行反量化，或者直接使用支持低精度的 Attention Kernel。
+- 完成 Attention 计算。
+
+以 INT8 对称量化为例：
+
+\[ K_q=\operatorname&#123;round&#125;(K/s) \]
+
+\[ K\approx K_q\times s \]
+
+面试重点：量化减少了 HBM 数据传输，但也引入量化、反量化和 Scale 处理开销，因此需要高效的融合 Kernel。 
+
+
+
+
+
+### 5.为什么 K Cache 和 V Cache 适合采用不同的量化策略？
+
+核心回答：
+
+因为 K 和 V 的数值分布特征不同。
+
+根据 KIVI 论文的研究：
+
+- K Cache：离群值往往集中在特定的特征通道，适合 Per-channel 量化。
+- V Cache：更适合 Per-token 量化，能够适应不同 Token 的数值分布。
+
+这里的 Per-channel 是沿着 Head Dimension 的特征通道分别设置量化参数。
+
+面试重点：K 和 V 的分布不同，采用相同的量化粒度不一定是最优方案。
+
+
+
+
+
+### 6.什么是 KIVI 量化？核心创新是什么？
+
+核心回答：
+
+KIVI 是一种针对 KV Cache 的 2-bit 非对称量化方法，不需要重新训练模型。
+
+核心创新是对 K 和 V 使用不同量化粒度：
+
+- K Cache：Per-channel 量化。
+- V Cache：Per-token 量化。
+- 采用非对称量化，利用 Scale 和 Zero Point 表示数据。
+
+它还通过保留部分高精度残留缓存，避免频繁处理不完整的量化分组。
+
+主要收益：显著降低 KV Cache 占用，同时尽量保持模型生成质量。 
+
+
+
+
+
+### 7.FP8 和 INT8 在 KV Cache 量化中有什么区别？
+
+核心回答：
+
+两者都是 8-bit，但数据表示方式不同。
+
+- INT8：均匀量化，通常需要 Scale；在给定量化范围内，量化间隔固定。
+- FP8：浮点表示，具有指数位和尾数位，能够覆盖更大的动态范围。
+
+FP8 主要有两种格式：
+
+| 格式 | 指数位 | 尾数位 | 特点                   |
+| ---- | ------ | ------ | ---------------------- |
+| E4M3 | 4      | 3      | 精度较高，动态范围较小 |
+| E5M2 | 5      | 2      | 动态范围更大，精度较低 |
+
+实际部署时，FP8 E4M3 通常仍然需要 Scale。
+
+面试重点：FP8 不是不需要量化参数，而是通过浮点指数提供非均匀的数值表示。
+
+
+
+### 8.为什么 KV Cache 量化后，推理速度不一定提升？
+
+核心回答：
+
+因为 KV Cache 量化在减少访存开销的同时，还引入了额外计算。
+
+主要有三个原因：
+
+1. 量化和反量化开销：需要额外的转换操作。
+2. Kernel 支持不足：如果没有融合低精度读取和 Attention，可能增加中间数据读写。
+3. 瓶颈不在 KV Cache：短上下文或计算密集型场景可能无法充分受益。
+
+面试重点：KV Cache 量化一定程度上降低了显存需求，但能否加速取决于带宽瓶颈、上下文长度和 Kernel 实现。 
+
+
+
+### 9.vLLM 是如何支持 KV Cache 量化的？
+
+核心回答：
+
+vLLM 将 KV Cache 量化集成在 Attention Backend 和 KV Cache 管理中。
+
+主要流程：
+
+1. 初始化时配置低精度 KV Cache 的数据类型。
+2. 为 K、V 配置量化 Scale。
+3. 写入 KV Cache 时完成低精度转换。
+4. Attention Kernel 读取低精度缓存并完成计算。
+
+例如，使用 FP8 KV Cache：
+
+```
+vllm serve <model> --kv-cache-dtype fp8
+```
+
+Scale 可以通过校准数据集提前确定，也可以使用支持的运行时校准机制。
+
+注意：运行时校准不一定意味着每个 Decode Step 都重新计算 Scale。
+
+当前 vLLM 还支持 Per-tensor 和部分后端的 Per-attention-head FP8 Scale 策略。
+
+
+
+
+
+### 10.KV Cache 量化为什么会影响模型精度？如何解决？
+
+核心回答：
+
+KV Cache 量化误差会直接影响 Attention：
+
+\[ O=\operatorname&#123;softmax&#125;\left(\frac&#123;QK^T&#125;&#123;\sqrt d&#125;\right)V \]
+
+- K 的量化误差：会影响 Attention Score，经过 Softmax 后可能改变注意力权重。
+- V 的量化误差：会影响 Attention 加权求和的结果。
+
+常见优化方法：
+
+1. 更细粒度的量化，例如 Per-channel、Per-token。
+2. 使用代表性数据校准 Scale。
+3. 对敏感层或部分 Token 保留高精度。
+4. 采用 KIVI 等针对 KV 分布设计的量化算法。
+
+面试重点：K 的误差会经过 Softmax 非线性传播，V 的误差直接影响加权输出，但不能简单认定所有模型中 K 都比 V 更敏感。
+
+
+
+### 11.KV Cache 量化和 GQA、PagedAttention 有什么关系？
+
+核心回答：
+
+三者都能够降低 KV Cache 的显存压力，但优化维度不同。
+
+| 技术           | 核心优化方向                       |
+| -------------- | ---------------------------------- |
+| GQA            | 减少需要保存的 KV Head 数量        |
+| PagedAttention | 减少 KV Cache 的显存碎片和空间浪费 |
+| KV Cache 量化  | 减少每个 KV 元素占用的字节数       |
+
+三者可以结合使用。
+
+例如，GQA 先减少 KV Head 数量，再通过 FP8 将每个缓存元素的存储大小从 2 Bytes 降至 1 Byte，最后通过 PagedAttention 实现高效的 Block 管理。
+
+面试重点：GQA 优化缓存结构，PagedAttention 优化缓存管理，KV Cache 量化优化存储精度。

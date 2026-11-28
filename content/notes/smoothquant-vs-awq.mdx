@@ -1,0 +1,133 @@
+---
+title: "03.SmoothQuant和AWQ的等价缩放对比"
+subtitle: "SmoothQuant 和 AWQ 都是同时缩放 activation 和 weight，只是缩放的“目标”不同。"
+date: "2026-10-11"
+topic: "Quantization"
+tags: ["Quantization","Model Compression"]
+depth: "Deep Dive"
+readingTime: "4 min"
+featured: false
+summary: "SmoothQuant 和 AWQ 都是同时缩放 activation 和 weight，只是缩放的“目标”不同。"
+---
+> **SmoothQuant 和 AWQ 都是同时缩放 activation 和 weight，只是缩放的“目标”不同。**
+
+它们都利用同一个等价变换：
+
+\[ XW=(XS)(S^&#123;-1&#125;W) \]
+
+也就是说：
+
+- 一边乘 \(S\)
+- 另一边乘 \(S^&#123;-1&#125;\)
+
+保证模型输出不变。
+
+------
+
+### SmoothQuant
+
+它**关注 activation 的问题**。
+
+原始：
+
+\[ XW \]
+
+因为 activation 有 outlier：
+
+```
+X:
+[0.1,0.2,50,0.3]
+          ↑
+       outlier
+```
+
+SmoothQuant 做：
+
+\[ X'=XS \]
+
+让：
+
+```
+X:
+[0.1,0.2,50,0.3]
+
+变成：
+
+X':
+[0.5,0.8,5,1]
+```
+
+降低 activation range。
+
+同时：
+
+\[ W'=S^&#123;-1&#125;W \]
+
+把尺度转移给 weight。
+
+所以：
+
+> **SmoothQuant 是缩放 activation，但本质是通过同时调整 weight，把 activation 的量化难度迁移走。**
+
+------
+
+### AWQ
+
+AWQ 关注的是：
+
+> 哪些 weight channel 对模型输出敏感。
+
+它同样：
+
+\[ X'=XS \]
+
+\[ W'=S^&#123;-1&#125;W \]
+
+但是 scale 的选择依据不同。
+
+它观察：
+
+某些 activation channel 很重要：
+
+```
+activation:
+
+channel1  0.1
+channel2  0.2
+channel3  20   <- 重要
+channel4  0.3
+```
+
+对应的 weight channel：
+
+```
+W:
+
+channel1
+channel2
+channel3  <- 重点保护
+channel4
+```
+
+AWQ调整 scale，让这个 weight channel 更容易量化。
+
+所以：
+
+> **AWQ 不是简单“缩放权重”，而是通过缩放 activation 来间接调整 weight 的分布，最终目的是保护重要 weight channel。**
+
+------
+
+### 最简单记忆：
+
+|             | 关注谁             | scale怎么选                        | 最终目的                 |
+| ----------- | ------------------ | ---------------------------------- | ------------------------ |
+| SmoothQuant | activation outlier | 根据 activation 最大值             | 让 activation 更容易量化 |
+| AWQ         | weight channel     | 根据 activation 对 weight 的重要性 | 让 weight 更容易量化     |
+
+------
+
+
+
+总结：
+
+> SmoothQuant 和 AWQ 都对 activation 和 weight 做等价缩放，区别在于 SmoothQuant 的 scaling factor 用于平滑 activation outlier，而 AWQ 的 scaling factor 用于保护量化敏感的 weight channel。

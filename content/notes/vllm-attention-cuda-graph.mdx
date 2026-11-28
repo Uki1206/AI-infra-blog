@@ -1,0 +1,889 @@
+---
+title: "Attention 后端与 CUDA Graph 优化"
+subtitle: "前面的："
+date: "2026-09-24"
+topic: "Inference Engine"
+tags: ["CUDA Graph","FlashAttention","vLLM","Inference Engine"]
+depth: "Architecture"
+readingTime: "15 min"
+featured: false
+summary: "前面的："
+---
+## 1. 这部分主要解决什么问题？
+
+前面的：
+
+```
+Paged Attention
+Continuous Batching
+Prefix Cache
+Chunked Prefill
+```
+
+主要是在优化：
+
+```
+显存管理
+请求调度
+KV Cache 复用
+```
+
+而这里关注的是：
+
+> **同样一次模型 Forward，怎么让 GPU 执行得更快。**
+
+主要有两种优化：
+
+```
+Attention Backend
+→ 让 Attention Kernel 本身跑得更快
+
+CUDA Graph / torch.compile
+→ 减少 Kernel 启动和大量小算子的额外开销
+```
+
+尤其对 **Decode 阶段**非常重要。
+
+## 2. Attention Backend
+
+### 2.1 什么是 Attention 后端？
+
+Attention 的数学公式是固定的：
+
+```
+Attention(Q,K,V)
+=
+Softmax(QKᵀ / √d)V
+```
+
+但是这个公式在 GPU 上可以有很多不同实现。
+
+例如：
+
+```
+FlashAttention
+FlashInfer
+FlashMLA
+Triton Attention
+```
+
+它们：
+
+> **数学上计算的是同一个 Attention，但 GPU Kernel 的工程实现不同。**
+
+区别可能包括：
+
+```
+访存方式不同
+并行策略不同
+Kernel 划分不同
+硬件指令利用不同
+KV Cache 支持方式不同
+```
+
+因此同一个模型、同一个 GPU：
+
+```
+选择不同 Attention Backend
+        ↓
+性能可能明显不同
+```
+
+### 2.2 常见 Attention 后端
+
+#### FlashAttention
+
+特点：
+
+```
+IO-Aware
+减少 HBM ↔ SRAM 数据搬运
+```
+
+属于比较通用的高性能 Attention 实现。
+
+适合：
+
+```
+主流 NVIDIA GPU
+普通 MHA / GQA 等模型
+```
+
+#### FlashInfer
+
+更加偏向：
+
+> **LLM Inference / Serving**
+
+对：
+
+```
+KV Cache
+Paged KV
+各种数据类型
+Decode
+```
+
+等推理场景支持比较灵活。
+
+#### FlashMLA
+
+专门针对：
+
+```
+MLA
+Multi-head Latent Attention
+```
+
+进行优化。
+
+典型场景：
+
+```
+DeepSeek 等使用 MLA 的模型
+```
+
+#### Triton
+
+使用 Triton 编写 Attention Kernel。
+
+优点：
+
+```
+开发方便
+可修改
+可移植性较强
+```
+
+常用于自定义实现或其他后端不适用的场景。
+
+### 2.3 为什么需要多个 Attention Backend？
+
+因为不存在一种 Kernel 在所有情况下都是最优的。
+
+性能可能受到：
+
+```
+GPU 架构
+模型结构
+Head Dimension
+MHA / GQA / MLA
+Prefill / Decode
+KV Cache 布局
+数据精度
+Batch Size
+```
+
+影响。
+
+所以 vLLM 的思路是：
+
+```
+模型 + GPU + 数据类型
+        ↓
+选择合适的 Attention Backend
+```
+
+大多数情况下由框架自动选择，不需要用户手动设置。
+
+### 2.4 Attention Backend 与 Chunked Prefill 的关系
+
+前面学过 vLLM V1 的统一调度：
+
+```
+一个 Step：
+
+Request A → Decode 1 Token
+Request B → Decode 1 Token
+Request C → Prefill 512 Tokens
+```
+
+于是就出现一个问题：
+
+```
+Decode：
+1 个新 Token Attention 全部历史
+
+Prefill：
+多个新 Token Attention 历史 + 当前 Chunk
+```
+
+两者 Attention 计算形态不同。
+
+因此现代 Attention Backend 需要支持：
+
+> **Mixed Prefill / Decode Batch**
+
+也就是：
+
+```
+同一个 Batch
+    ↓
+既有 Prefill
+又有 Decode
+    ↓
+Attention Kernel 一起处理
+```
+
+否则统一 Token Budget 调度虽然在调度器层面成立，Kernel 层面却还得重新拆开。
+
+所以：
+
+```
+Unified Scheduling
+        +
+支持 Mixed Batch 的 Attention Backend
+        ↓
+才能真正实现统一 Prefill / Decode 调度
+```
+
+## 3. CUDA Graph
+
+### 3.1 Decode 为什么还会被 CPU 限制？
+
+我们之前知道：
+
+```
+Prefill
+→ Compute Bound
+
+Decode
+→ Memory Bound
+```
+
+但 Decode 还有另一个潜在瓶颈：
+
+> **CPU Kernel Launch 开销**
+
+GPU 不会自己执行 Kernel。
+
+例如一个 Transformer Forward：
+
+```
+CPU → 启动 GEMM
+GPU → 执行 GEMM
+
+CPU → 启动 RMSNorm
+GPU → 执行 RMSNorm
+
+CPU → 启动 Attention
+GPU → 执行 Attention
+
+CPU → 启动 Activation
+GPU → 执行 Activation
+...
+```
+
+整个模型可能有大量 Kernel。
+
+在 Prefill 时：
+
+```
+Kernel 本身执行时间很长
+
+GPU：
+████████████████
+
+CPU Launch：
+█
+```
+
+CPU Launch 开销相对很小。
+
+但 Decode 每次通常只有很少 Token：
+
+```
+GPU Kernel：
+██
+
+CPU Launch：
+█
+```
+
+Kernel 自己可能只执行很短时间，CPU 发射 Kernel 的开销就开始变得不可忽略。
+
+于是出现：
+
+```
+CPU 发 Kernel
+   ↓
+GPU 执行
+   ↓
+GPU 等 CPU
+   ↓
+CPU 再发 Kernel
+   ↓
+GPU 执行
+```
+
+GPU 频繁处于：
+
+```
+算一下
+↓
+等 CPU
+↓
+算一下
+↓
+等 CPU
+```
+
+的状态。
+
+因此小 Batch / 小模型 Decode 时，CPU Launch 开销尤其明显。
+
+### 3.2 CUDA Graph 的核心思想
+
+CUDA Graph：
+
+> **把一整串 GPU 操作提前录制下来，以后只需要一次 Replay。**
+
+普通执行：
+
+```
+CPU Launch Kernel 1
+CPU Launch Kernel 2
+CPU Launch Kernel 3
+CPU Launch Kernel 4
+...
+CPU Launch Kernel N
+```
+
+CUDA Graph：
+
+```
+第一次：
+
+Capture
+
+Kernel 1
+Kernel 2
+Kernel 3
+...
+Kernel N
+
+↓
+
+保存成 CUDA Graph
+```
+
+之后：
+
+```
+CPU
+ ↓
+Replay Graph
+ ↓
+GPU：
+
+Kernel 1
+Kernel 2
+Kernel 3
+...
+Kernel N
+```
+
+原来的：
+
+```
+成百上千次 CPU Launch
+```
+
+变成：
+
+```
+一次 Graph Replay
+```
+
+从而大幅降低 CPU 启动开销。
+
+### 3.3 为什么 CUDA Graph 特别适合 Decode？
+
+因为 CUDA Graph 有一个很重要的限制：
+
+> **执行流程和 Tensor Shape 最好固定。**
+
+而 Decode 非常规律。
+
+例如：
+
+```
+Batch Size = 8
+
+每个 Request：
+1 个 Decode Token
+```
+
+每一轮输入 Shape 基本类似：
+
+```
+Step 1 → 8 个 Token
+Step 2 → 8 个 Token
+Step 3 → 8 个 Token
+```
+
+因此很适合提前 Capture。
+
+而 Prefill：
+
+```
+Request A → 53 Tokens
+Request B → 718 Tokens
+Request C → 2048 Tokens
+```
+
+长度变化很大，Shape 不稳定，所以完整 CUDA Graph 更难直接使用。
+
+因此：
+
+> **CUDA Graph 的主要收益通常集中在 Decode。**
+
+### 3.4 不同 Batch Size 怎么办？
+
+因为 CUDA Graph 要求固定 Shape，因此可以提前为几个 Batch Size 分别 Capture：
+
+```
+Batch = 1
+→ Graph 1
+
+Batch = 2
+→ Graph 2
+
+Batch = 4
+→ Graph 4
+
+Batch = 8
+→ Graph 8
+
+Batch = 16
+→ Graph 16
+```
+
+运行时：
+
+```
+当前 Batch Size
+      ↓
+找到对应 CUDA Graph
+      ↓
+Replay
+```
+
+如果没有匹配的 Graph：
+
+```
+回退到普通 Kernel Launch
+```
+
+vLLM 中类似由：
+
+```
+cudagraph_capture_sizes
+```
+
+控制要捕获哪些 Batch Size。
+
+## 4. torch.compile
+
+### 4.1 torch.compile 又优化什么？
+
+CUDA Graph 解决的是：
+
+```
+Kernel Launch 次数太多
+```
+
+但还有一个问题：
+
+```
+Kernel 本身也可能太多
+```
+
+例如：
+
+```
+Kernel A
+Kernel B
+Kernel C
+Kernel D
+```
+
+如果可以融合：
+
+```
+Kernel ABCD
+```
+
+那就能减少：
+
+```
+中间结果读写
+Kernel Launch
+```
+
+`torch.compile` 会对模型计算图进行编译优化，例如：
+
+```
+算子融合
+Kernel 优化
+图级优化
+```
+
+所以两者可以理解成：
+
+```
+torch.compile
+→ 尽量减少 / 优化 Kernel
+
+CUDA Graph
+→ 减少启动这些 Kernel 的 CPU 开销
+```
+
+## 5. Piecewise CUDA Graph
+
+### 5.1 为什么不能简单把整个模型全部 Capture？
+
+Attention 有一个麻烦：
+
+```
+KV Cache 长度一直变化
+不同 Request 长度不同
+Prefill / Decode 形态不同
+Mask 也可能不同
+```
+
+因此 Attention 是整个模型里：
+
+> **动态性最强的部分。**
+
+如果强行要求整个 Forward 都必须完全固定，就会失去很多灵活性。
+
+所以 vLLM V1 使用一个很重要的思想：
+
+> **Piecewise CUDA Graph**
+
+也就是：
+
+```
+不要整个模型只 Capture 一张大图
+
+而是在 Attention 处把图切开
+```
+
+### 5.2 Piecewise CUDA Graph 怎么运行？
+
+模型原来类似：
+
+```
+RMSNorm
+↓
+QKV Projection
+↓
+Attention
+↓
+Output Projection
+↓
+RMSNorm
+↓
+FFN
+↓
+Attention
+↓
+...
+```
+
+可以把它理解成：
+
+```
+规整部分
+↓
+CUDA Graph Replay
+
+Attention
+↓
+单独执行
+
+规整部分
+↓
+CUDA Graph Replay
+
+Attention
+↓
+单独执行
+```
+
+也就是：
+
+```
+[CUDA Graph]
+     ↓
+ Attention
+     ↓
+[CUDA Graph]
+     ↓
+ Attention
+     ↓
+[CUDA Graph]
+```
+
+#### 普通算子
+
+例如：
+
+```
+GEMM
+LayerNorm / RMSNorm
+Activation
+Residual
+```
+
+Shape 相对比较规整：
+
+```
+→ CUDA Graph
+→ 降低 CPU Launch 开销
+```
+
+#### Attention
+
+需要处理：
+
+```
+变长 KV
+不同 Sequence Length
+Mixed Prefill / Decode
+```
+
+因此更加动态，需要保留较强的执行灵活性。
+
+所以：
+
+> **Piecewise CUDA Graph = 固定、规整的部分尽量使用 CUDA Graph，动态部分单独处理。**
+
+这是性能和灵活性之间的折中。
+
+### 5.3 为什么在 Attention 这里切图？
+
+因为 Attention 正好是 Transformer 中最动态的部分。
+
+可以简单理解：
+
+```
+普通层：
+
+Token → Linear → RMSNorm → FFN
+
+基本属于：
+每个 Token 做相对固定的计算
+```
+
+而 Attention：
+
+```
+当前 Token
+   ↓
+需要访问整个历史 KV Cache
+   ↓
+不同请求历史长度不同
+```
+
+因此：
+
+```
+普通层
+→ Shape 相对规则
+
+Attention
+→ Sequence Length / KV 长度变化大
+```
+
+所以 Attention 是非常自然的切图位置。
+
+## 6. 三种优化放在一起理解
+
+### 6.1 Attention Backend 优化什么？
+
+优化：
+
+```
+Attention Kernel 本身
+```
+
+也就是：
+
+```
+这个 Attention Kernel 怎么写得更快？
+```
+
+例如：
+
+```
+FlashAttention
+FlashInfer
+FlashMLA
+```
+
+### 6.2 CUDA Graph 优化什么？
+
+优化：
+
+```
+CPU → GPU 启动 Kernel
+```
+
+也就是：
+
+```
+怎么避免 CPU 一个个通知 GPU？
+```
+
+### 6.3 torch.compile 优化什么？
+
+优化：
+
+```
+整个模型计算图
+```
+
+例如：
+
+```
+算子融合
+减少 Kernel
+优化 Kernel
+```
+
+因此可以把三者记成：
+
+```
+Attention Backend
+        ↓
+Attention Kernel 跑得更快
+
+
+torch.compile
+        ↓
+Kernel 更少 / 更高效
+
+
+CUDA Graph
+        ↓
+CPU 启动 Kernel 的开销更低
+```
+
+三者优化的层次不同。
+
+## 7. 优缺点
+
+### 7.1 优点
+
+```
+Decode CPU Launch 开销下降
+GPU 空等 CPU 的时间减少
+Decode 延迟降低
+吞吐量提高
+```
+
+尤其适合：
+
+```
+小 Batch
+小模型
+Decode 阶段
+```
+
+### 7.2 代价
+
+#### 服务启动时间增加
+
+启动时可能需要：
+
+```
+torch.compile
++
+CUDA Graph Capture
+```
+
+#### 占用额外显存
+
+不同 Batch Size 的 CUDA Graph：
+
+```
+Graph 1
+Graph 2
+Graph 4
+Graph 8
+...
+```
+
+需要额外保存一些资源。
+
+#### 调试更加复杂
+
+编译后的执行图不如：
+
+```
+Eager Mode
+```
+
+直观。
+
+因此调试时有时会关闭：
+
+```
+torch.compile
+CUDA Graph
+```
+
+而正常推理服务中通常会尽量利用这些优化。
+
+## 8. 一句话总结
+
+### Attention Backend
+
+> **Attention Backend = Attention 数学公式不变，但针对不同 GPU、模型结构和推理场景选择不同的高性能 Kernel 实现，例如 FlashAttention、FlashInfer、FlashMLA。**
+
+### CUDA Graph
+
+> **CUDA Graph = 提前录制一串 GPU Kernel，之后用一次 Replay 代替大量 CPU Kernel Launch，特别适合 Shape 较稳定的 Decode 阶段。**
+
+### Piecewise CUDA Graph
+
+> **Piecewise CUDA Graph = 把模型计算图分成多个片段，对规整部分使用 CUDA Graph，对动态部分单独处理，从而兼顾性能与灵活性。**
+
+## 9. 和前面技术放在一起理解
+
+```
+Paged Attention
+→ KV Cache 怎么高效存
+
+Prefix Cache
+→ 已经计算过的 KV Cache 怎么复用
+
+Continuous Batching
+→ 多个请求怎么动态组成 Batch
+
+Chunked Prefill
+→ 长 Prefill 怎么避免阻塞 Decode
+
+Attention Backend
+→ Attention Kernel 怎么跑得更快
+
+torch.compile
+→ 怎么减少和优化 Kernel
+
+CUDA Graph
+→ 怎么减少 CPU 启动 Kernel 的开销
+```
+
+因此前四个更偏：
+
+```
+Serving / 调度 / 显存管理
+```
+
+后面三个更偏：
+
+```
+模型 Forward / Kernel / 执行图优化
+```

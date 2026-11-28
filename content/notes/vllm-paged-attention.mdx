@@ -1,0 +1,168 @@
+---
+title: "Paged Attention"
+subtitle: "LLM 推理时需要保存 KV Cache。"
+date: "2026-09-24"
+topic: "Inference Engine"
+tags: ["PagedAttention","KV Cache","vLLM","Inference Engine"]
+depth: "Architecture"
+readingTime: "4 min"
+featured: false
+summary: "LLM 推理时需要保存 KV Cache。"
+---
+## 1. Paged Attention 解决什么问题
+
+LLM 推理时需要保存 **KV Cache**。
+
+传统做法通常要求：
+
+> 每个请求的 KV Cache 在显存中占用一块连续空间。
+
+但不同请求生成长度不同，而且最大长度通常无法提前确定，因此容易出现：
+
+- 预留空间过大 → 显存浪费
+- 预留空间不足 → 难以扩展
+- 请求频繁创建/结束 → 显存碎片
+- KV Cache 占用过多 → 能同时服务的请求数量下降
+
+Paged Attention 的核心目标就是：
+
+> **更加灵活、高效地管理 KV Cache 显存。**
+
+## 2. 核心思想
+
+Paged Attention 借鉴了操作系统的 **分页（Paging）** 思想。
+
+传统 KV Cache：
+
+```
+Request A:
+[K V K V K V K V ..............]
+       一整块连续显存
+```
+
+Paged Attention：
+
+```
+逻辑 KV Cache：
+
+Page 0 → Page 1 → Page 2 → Page 3
+
+实际物理显存：
+
+Page 0 → Block 7
+Page 1 → Block 2
+Page 2 → Block 9
+Page 3 → Block 4
+```
+
+也就是说：
+
+> 一个请求的 KV Cache 在逻辑上连续，但物理显存上不需要连续。
+
+每个 Page / Block 保存固定数量 Token 的 KV Cache。
+
+## 3. Block Table
+
+每个请求维护一个类似页表的 **Block Table**：
+
+```
+逻辑 Block      物理 Block
+
+0        →        7
+1        →        2
+2        →        9
+3        →        4
+```
+
+计算 Attention 时：
+
+```
+逻辑 Token
+    ↓
+Block Table
+    ↓
+找到对应物理 KV Block
+    ↓
+读取 K / V
+```
+
+因此即使 KV Cache 分散在显存不同位置，也可以正常完成 Attention。
+
+## 4. 主要特点
+
+### ① KV Cache 不需要连续显存
+
+不同请求可以动态申请新的 KV Block：
+
+```
+请求生成更多 Token
+        ↓
+需要更多 KV Cache
+        ↓
+再申请一个 Block
+```
+
+不需要提前分配完整最大长度。
+
+### ② 减少显存浪费
+
+传统方案可能：
+
+```
+实际用了 300 Token
+预留了 2048 Token
+```
+
+大量显存没有真正使用。
+
+Paged Attention：
+
+```
+需要多少
+↓
+申请多少 Block
+```
+
+因此 KV Cache 显存利用率更高。
+
+### ③ 减少显存碎片问题
+
+类似操作系统分页：
+
+```
+物理显存中的空闲 Block
+可以被不同请求灵活复用
+```
+
+不需要寻找一整块连续的大显存。
+
+### ④ 支持 KV Cache 共享
+
+某些情况下多个序列可能共享相同前缀：
+
+```
+Prompt
+  ↓
+共同 KV Cache
+ ├── Sequence A
+ ├── Sequence B
+ └── Sequence C
+```
+
+共享的 Block 不需要重复存储。
+
+这对：
+
+```
+Beam Search
+Parallel Sampling
+Prefix Sharing
+```
+
+等场景非常有帮助。
+
+## 5. 一句话理解
+
+> **Paged Attention = 给 KV Cache 引入类似操作系统分页的管理方式，把逻辑连续的 KV Cache 映射到不连续的物理显存 Block，从而提高显存利用率并支持更多并发请求。**
+
+Paged Attention 最著名的应用之一就是 **vLLM**。

@@ -1,0 +1,517 @@
+---
+title: "nano-vLLM：KV Cache 显存分配思考题"
+subtitle: "问题："
+date: "2026-10-08"
+topic: "Inference Engine"
+tags: ["vLLM","Inference Engine"]
+depth: "Architecture"
+readingTime: "14 min"
+featured: false
+summary: "问题："
+---
+## 问题 1：dtype 对 KV Cache Block 数量的影响
+
+**问题：**
+
+某模型在 BF16 下 `num_kvcache_blocks = 1000`。其他配置不变，把 dtype 改为 FP8（`itemsize` 从 2 字节变为 1 字节）。
+
+新的 `num_kvcache_blocks` 大约是多少？写出推导步骤，并标明做了哪些近似。
+
+### 答案
+
+**新的 `num_kvcache_blocks` 大约为 2000。如果整个模型也从 BF16 转换为 FP8，实际 Block 数量还可能更多。**
+
+### 推理过程
+
+**1. 回顾 KV Cache Block 的显存计算公式**
+
+```python
+block_bytes = (
+    2 * hf_config.num_hidden_layers
+    * self.block_size
+    * num_kv_heads
+    * head_dim
+    * hf_config.dtype.itemsize
+)
+```
+
+其中：
+
+- `2`：分别存储 Key Cache 和 Value Cache。
+- `num_hidden_layers`：Transformer 层数。
+- `block_size`：每个 Block 能够存储的 Token 数量。
+- `num_kv_heads`：每张 GPU 负责的 KV Head 数量。
+- `head_dim`：每个 Head 的维度。
+- `itemsize`：每个元素占用的字节数。
+
+因此：
+
+$$
+B = 2 \times L \times S \times H_{kv} \times D \times itemsize
+$$
+
+**2. 分析 dtype 变化对 block_bytes 的影响**
+
+BF16 每个元素占 2 字节，FP8 每个元素占 1 字节。
+
+在其他参数不变的情况下：
+
+$$
+B_{FP8} = \frac{B_{BF16}}{2}
+$$
+
+即每个 Block 占用的显存减半。
+
+**3. 推导 Block 数量**
+
+KV Cache Block 数量计算公式：
+
+$$
+N = \left\lfloor \frac{M}{B} \right\rfloor
+$$
+
+其中：
+
+- $N$：能够分配的 Block 数量。
+- $M$：可用于 KV Cache 的显存。
+- $B$：每个 Block 占用的显存。
+
+假设可用于 KV Cache 的显存 $M$ 保持不变：
+
+$$
+N_{FP8} = \left\lfloor \frac{M}{B_{BF16}/2} \right\rfloor
+$$
+
+因此：
+
+$$
+N_{FP8} \approx 2N_{BF16} = 2000
+$$
+
+**4. 近似条件**
+
+上述推导假设：
+
+- 可用于 KV Cache 的显存 $M$ 不变。
+- 模型层数、Block Size、KV Head 数量等参数不变。
+- 忽略显存对齐、分配器额外开销等因素。
+
+需要注意：
+
+如果改变的是整个模型的 dtype，那么模型权重也可能从 BF16 变为 FP8。
+
+此时模型权重占用的显存减少，意味着留给 KV Cache 的显存 $M$ 可能进一步增大。
+
+因此实际 Block 数量可能超过 2000。
+
+此外，这里只是理论显存计算，不代表直接修改 dtype 就能正常运行 FP8 模型，还需要相应的算子支持。
+
+### 结论
+
+在可用于 KV Cache 的显存不变的前提下：
+
+**dtype 从 BF16 变为 FP8 → 单个 Block 显存减半 → Block 数量约翻倍，即 2000。**
+
+---
+
+## 问题 2：Tensor Parallel 对 KV Cache Block 数量的影响
+
+**问题：**
+
+同一个模型，`tp_size` 从 1 改为 2。
+
+说明 `block_bytes` 和「留给 KV Cache 的字节数」分别如何变化（变大、变小还是不确定），并解释原因。
+
+最后推断 `num_kvcache_blocks` 的变化方向。
+
+### 答案
+
+一般情况下：
+
+1. `block_bytes`：减半。
+2. 留给 KV Cache 的单卡显存：通常增加，但具体增幅不确定。
+3. `num_kvcache_blocks`：通常增加，理想情况下可能增加超过 2 倍。
+
+### 推理过程
+
+**1. 分析 TP 对 block_bytes 的影响**
+
+首先回顾计算公式：
+
+```python
+num_kv_heads = (
+    hf_config.num_key_value_heads // self.world_size
+)
+
+block_bytes = (
+    2 * hf_config.num_hidden_layers
+    * self.block_size
+    * num_kv_heads
+    * head_dim
+    * hf_config.dtype.itemsize
+)
+```
+
+TP（Tensor Parallel）会将模型部分参数和计算任务分散到多张 GPU。
+
+对于 KV Cache，假设 KV Head 数量可以被 TP 数整除，并按照 KV Head 进行切分。
+
+例如模型有 8 个 KV Head：
+
+| 参数                | TP=1 | TP=2 |
+| ------------------- | ---- | ---- |
+| GPU 数量            | 1    | 2    |
+| 全模型 KV Head 数量 | 8    | 8    |
+| 单卡 KV Head 数量   | 8    | 4    |
+| 单卡 block_bytes    | B    | B/2  |
+
+因此：
+
+$$
+B_{TP2} = \frac{B_{TP1}}{2}
+$$
+
+即每张 GPU 上一个 KV Cache Block 占用的显存减半。
+
+注意：这里的 `block_bytes` 是单张 GPU 上的 Block 显存开销，而不是两张 GPU 的总和。
+
+**2. 分析 TP 对可用 KV Cache 显存的影响**
+
+回顾 nano-vLLM 的显存预算公式：
+
+```python
+available_memory = (
+    total * gpu_memory_utilization
+    - used
+    - peak
+    + current
+)
+```
+
+也就是：
+
+$$
+M = total \times utilization - used - (peak-current)
+$$
+
+其中：
+
+- `total`：单张 GPU 的总显存。
+- `utilization`：配置的 GPU 显存利用率。
+- `used`：当前 GPU 已使用的显存。
+- `peak`：PyTorch allocated 显存的历史峰值。
+- `current`：PyTorch 当前 allocated 显存。
+- `peak - current`：用于近似预留模型前向计算的额外临时显存。
+
+当 TP 从 1 变成 2 时：
+
+① 模型权重被切分。
+
+原本一张 GPU 存储整个模型，现在两张 GPU 分别存储一部分模型权重。
+
+因此单张 GPU 的模型权重显存通常减少。
+
+② 部分中间激活也会被切分。
+
+部分计算由两张 GPU 分担，单卡中间激活显存可能减少。
+
+③ 但也会引入额外开销。
+
+例如通信缓冲区，以及没有被 TP 切分的张量等。
+
+因此不能简单认为单卡剩余显存一定翻倍。
+
+综合来看：
+
+**TP=2 时，每张 GPU 留给 KV Cache 的显存通常增加，但增加多少不确定。**
+
+**3. 推导 num_kvcache_blocks 的变化**
+
+Block 数量计算公式：
+
+$$
+N = \left\lfloor \frac{M}{B} \right\rfloor
+$$
+
+假设 TP=1 时：
+
+$$
+M_1=8GB,\quad B_1=8MB
+$$
+
+那么：
+
+$$
+N_1=1000
+$$
+
+当 TP=2 时，假设：
+
+- 单卡 Block 大小减半，变为 4 MB。
+- 单卡可用 KV Cache 显存增加到 16 GB。
+
+得到：
+
+$$
+N_2=4000
+$$
+
+可以看到，Block 数量变成了原来的 4 倍。
+
+但需要注意，这只是一个理想化的例子，不代表 TP=2 必然使 Block 数量增加 4 倍。
+
+忽略取整时，更一般的关系为：
+
+$$
+\frac{N_2}{N_1}
+\approx
+\frac{M_2}{M_1}
+\times
+\frac{B_1}{B_2}
+$$
+
+因为：
+
+$$
+B_2=\frac{B_1}{2}
+$$
+
+所以：
+
+$$
+\frac{N_2}{N_1}
+\approx
+2\times\frac{M_2}{M_1}
+$$
+
+如果单卡可用 KV Cache 显存增加，那么 Block 数量通常超过原来的 2 倍。
+
+如果通信等额外显存开销很大，实际收益可能低于预期。
+
+### 结论
+
+在 KV Head 可以正常按 TP 切分、每卡硬件配置相同的前提下：
+
+**TP 从 1 变为 2 → 单卡 Block 显存减半 + 单卡剩余显存通常增加 → Block 数量通常增加超过 2 倍。**
+
+核心原因是 TP 不仅可以减少单卡模型权重占用，还可以减少单卡 KV Cache Block 的大小。
+
+---
+
+## 问题 3：删除 warmup_model() 对 KV Cache 分配的影响
+
+**问题：**
+
+如果把 `warmup_model()` 这一行从 `ModelRunner.__init__` 里删除，直接进入 `allocate_kv_cache()`，推断 `num_kvcache_blocks` 最有可能算出什么值（偏大、偏小还是大致正确），并说明运行时会出现什么后果。
+
+### 答案
+
+**`num_kvcache_blocks` 最有可能计算得偏大，导致 KV Cache 分配过多显存，使后续推理出现 CUDA OOM。**
+
+### 推理过程
+
+**1. 首先理解 warmup_model() 的作用**
+
+正常执行顺序：
+
+```python
+self.warmup_model()
+self.allocate_kv_cache()
+```
+
+`warmup_model()` 会构造模拟请求，执行一次具有代表性的模型前向计算。
+
+主要作用之一是测量模型执行过程中需要的额外临时显存。
+
+例如：
+
+```python
+torch.cuda.empty_cache()
+torch.cuda.reset_peak_memory_stats()
+
+# 构造模拟请求
+# ...
+
+self.run(seqs, True)
+
+torch.cuda.empty_cache()
+```
+
+执行过程中：
+
+- `reset_peak_memory_stats()`：重置 allocated 显存峰值统计。
+- `self.run()`：真正执行模型前向计算。
+- `max_memory_allocated()`：可以用于获取前向计算期间的显存峰值。
+- `empty_cache()`：释放 PyTorch 缓存中可归还的空闲显存。
+
+注意：`empty_cache()` 不会清除 peak 统计。
+
+**2. 分析 peak - current 的意义**
+
+KV Cache 显存预算公式：
+
+$$
+M=total\times utilization-used-(peak-current)
+$$
+
+其中：
+
+$$
+peak-current
+$$
+
+近似表示模型执行过程中，除了当前常驻张量之外，还需要的额外临时显存。
+
+例如：
+
+模型权重占用 10 GB。
+
+模型前向运行时，额外产生 4 GB 的临时显存。
+
+那么：
+
+```text
+current = 10 GB
+peak    = 14 GB
+
+peak - current = 4 GB
+```
+
+这 4 GB 就是需要额外预留的运行时显存。
+
+因为后续真实推理时，这部分临时显存还可能再次被使用。
+
+**3. 如果删除 warmup_model() 会怎样？**
+
+假设 GPU 可用于模型推理的总显存预算为 24 GB。
+
+正常执行 warmup：
+
+```text
+模型权重：        10 GB
+预留临时显存：     4 GB
+KV Cache：       10 GB
+-----------------------
+合计：           24 GB
+```
+
+此时 KV Cache 只使用 10 GB，后续推理还有 4 GB 留给临时计算。
+
+如果删除 warmup：
+
+```python
+# self.warmup_model()
+self.allocate_kv_cache()
+```
+
+由于没有执行预热前向计算，程序可能没有正确记录临时显存峰值。
+
+假设：
+
+```text
+peak - current ≈ 0
+```
+
+那么程序就可能错误地认为：
+
+```text
+模型权重：        10 GB
+KV Cache：       14 GB
+-----------------------
+合计：           24 GB
+```
+
+于是会分配更多 KV Cache Block。
+
+但真正执行前向计算时，还需要 4 GB 临时显存：
+
+```text
+模型权重：        10 GB
+KV Cache：       14 GB
+前向临时显存：     4 GB
+-----------------------
+合计：           28 GB
+```
+
+超过显存预算，可能导致：
+
+```text
+torch.OutOfMemoryError: CUDA out of memory
+```
+
+**4. 为什么 num_kvcache_blocks 会偏大？**
+
+回顾：
+
+$$
+N=\left\lfloor\frac{M}{B}\right\rfloor
+$$
+
+其中：
+
+- 分母 $B$：每个 Block 的显存大小，没有变化。
+- 分子 $M$：可用于 KV Cache 的显存，可能被高估。
+
+所以：
+
+$$
+M_{\text{未预热}}>M_{\text{正常预热}}
+$$
+
+从而：
+
+$$
+N_{\text{未预热}}>N_{\text{正常预热}}
+$$
+
+需要注意，上述关系描述的是最典型的情况。
+
+实际结果还取决于初始化过程中是否已经执行了其他 CUDA 操作，以及显存统计是否被重置。
+
+所以删除 warmup 不一定百分之百导致 OOM，但会降低显存预算的可靠性。
+
+### 结论
+
+**删除 warmup_model() → 无法充分测量前向临时显存峰值 → 可分配 KV Cache 显存可能被高估 → Block 数量偏大 → 后续推理存在 CUDA OOM 风险。**
+
+warmup 的一个重要作用，就是帮助推理引擎在分配 KV Cache 之前，为模型运行时需要的临时显存预留空间。
+
+---
+
+## 三道题总结
+
+| 问题                | block_bytes | 可用 KV Cache 显存     | num_kvcache_blocks |
+| ------------------- | ----------- | ---------------------- | ------------------ |
+| BF16 → FP8          | 约减半      | 假设不变，实际可能增加 | 约翻倍或更多       |
+| TP=1 → TP=2         | 单卡约减半  | 单卡通常增加           | 通常增加超过 2 倍  |
+| 删除 warmup_model() | 不变        | 可能被高估             | 可能偏大           |
+
+### 核心知识点
+
+nano-vLLM 的 KV Cache Block 数量由两个因素决定：
+
+$$
+\boxed{
+num\_kvcache\_blocks
+=
+\left\lfloor
+\frac{\text{可用于 KV Cache 的显存}}
+{\text{每个 KV Cache Block 的显存}}
+\right\rfloor
+}
+$$
+
+因此分析任何影响 KV Cache 容量的因素，都可以从两个角度入手：
+
+1. **分母：每个 Block 占用多少显存？**
+   - dtype 影响每个元素的字节数。
+   - TP 影响单卡需要存储的 KV Head 数量。
+   - Block Size 影响每个 Block 能容纳的 Token 数量。
+
+2. **分子：有多少显存能够分配给 KV Cache？**
+   - 模型权重占用的显存。
+   - 模型前向计算需要的临时显存。
+   - GPU 显存利用率限制。
+   - TP 对单卡模型权重和临时显存的影响。
+
+**最终理解：KV Cache 容量优化不仅要减小单个 Block 的显存开销，还需要尽可能合理地利用 GPU 的剩余显存，同时保证模型推理时不会发生 OOM。**
