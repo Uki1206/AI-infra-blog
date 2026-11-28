@@ -17,12 +17,16 @@ interface HomeBentoProps {
   dflashNote?: NoteMeta;
   dsparkNote?: NoteMeta;
   topicSummaries: TopicSummary[];
+  interviewCount: number;
+  sessionCount: number;
 }
 
 export function HomeBento({
   dflashNote,
   dsparkNote,
   topicSummaries,
+  interviewCount,
+  sessionCount,
 }: HomeBentoProps) {
   const featuredDuo = [
     {
@@ -164,21 +168,21 @@ export function HomeBento({
                   <BookOpenCheck className="h-3.5 w-3.5" />
                   面试题库
                 </span>
-                <span className="rounded-md border border-accent/30 bg-accent-soft px-2 py-0.5 font-mono text-[10px] text-accent">
-                  筹备中
+                <span className="rounded-md border border-telemetry/30 bg-telemetry-soft px-2 py-0.5 font-mono text-[10px] text-telemetry tabular-nums">
+                  {interviewCount} 题 · {sessionCount} 场
                 </span>
               </div>
 
               <h3 className="font-serif text-2xl tracking-tight text-ink">
-                AI Infra 分类面试专栏
+                AI Infra 分类面试真题库
               </h3>
               <p className="mt-2.5 text-xs leading-relaxed text-ink-secondary">
-                已按推理引擎、投机解码、CUDA 算子与分布式量化划分四大题库模块，后续将接入系统化的高频真题与追问拆解。
+                收录腾讯、字节、阿里、MiniMax、智谱等真实面经。支持按知识点或完整场次切换，答案默认隐藏，先思考后揭晓并支持 60s 随机抽题。
               </p>
             </div>
 
             <div className="mt-6 flex items-center justify-between border-t border-hairline pt-3.5 text-xs font-medium text-ink">
-              <span>查看专栏规划</span>
+              <span>开始刷题自测</span>
               <ArrowUpRight className="h-3.5 w-3.5 text-telemetry" />
             </div>
           </Link>

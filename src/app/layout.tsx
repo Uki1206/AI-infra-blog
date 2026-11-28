@@ -6,6 +6,7 @@ import { Footer } from "@/components/footer";
 import { CommandPalette, type SearchEntry } from "@/components/command-palette";
 import { CursorAura } from "@/components/cursor-aura";
 import { getAllNotes } from "@/lib/notes";
+import { INTERVIEW_QUESTIONS } from "../../content/interviews";
 import "./globals.css";
 
 const instrumentSerif = Instrument_Serif({
@@ -52,11 +53,19 @@ export default function RootLayout({
       href: `/notes/${n.slug}`,
       badge: n.topic,
     })),
+    ...INTERVIEW_QUESTIONS.map((q) => ({
+      id: `interview-${q.id}`,
+      type: "page" as const,
+      title: `${q.id} · ${q.title}`,
+      subtitle: `${q.companies.join(" / ")} · ${q.topics.join(" / ")}`,
+      href: `/interview#${q.id}`,
+      badge: q.topics[0] ?? "Interview",
+    })),
     {
       id: "page-interview",
       type: "page",
-      title: "AI Infra 面试题库 (筹备中)",
-      subtitle: "推理引擎、投机解码、GPU 算子与分布式训练高频面试专栏",
+      title: `AI Infra 面试题库 (${INTERVIEW_QUESTIONS.length} 题)`,
+      subtitle: "按知识点分类 / 按公司完整场次浏览，支持主动揭晓答案与 60s 模拟面试",
       href: "/interview",
       badge: "Interview",
     },

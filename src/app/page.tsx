@@ -6,6 +6,7 @@ import { HomeBento } from "@/components/home-bento";
 import { KnowledgeConstellation } from "@/components/knowledge-constellation";
 import { InteractiveNotesIndex } from "@/components/interactive-notes-index";
 import { getAllNotes, getAllTopics } from "@/lib/notes";
+import { INTERVIEW_QUESTIONS, INTERVIEW_SESSIONS } from "../../content/interviews";
 
 const TOPIC_DESCRIPTIONS: Record<string, string> = {
   "Speculative Decoding": "EAGLE-3、P-EAGLE、DFlash 块扩散与 DSpark 半自回归",
@@ -45,6 +46,8 @@ export default function HomePage() {
         dflashNote={dflashNote}
         dsparkNote={dsparkNote}
         topicSummaries={topicSummaries}
+        interviewCount={INTERVIEW_QUESTIONS.length}
+        sessionCount={INTERVIEW_SESSIONS.length}
       />
 
       <SpeculativeRaceStrip />
