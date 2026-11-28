@@ -19,7 +19,15 @@ export interface InterviewSession {
   company: string;
   role: string;
   round: string;
-  category: "互联网大厂" | "AI 独角兽" | "高频冲刺";
+  category:
+    | "互联网大厂"
+    | "AI 独角兽"
+    | "高频冲刺"
+    | "芯片厂"
+    | "智驾车企"
+    | "手机硬件"
+    | "C++ 专项"
+    | "学员面经";
   summary: string;
   questionIds: string[];
 }
@@ -29,7 +37,7 @@ export const INTERVIEW_QUESTIONS: InterviewQuestion[] = [
   {
     id: "Q-001",
     title: "TensorRT-LLM、vLLM 与 SGLang 的源代码架构与设计哲学有什么本质区别？",
-    companies: ["腾讯", "字节跳动", "阿里云"],
+    companies: ["腾讯", "字节跳动", "阿里云", "足下科技"],
     topics: ["推理引擎", "系统架构"],
     difficulty: "System",
     hint: "从“编译期图优化 vs 动态调度可扩展性 vs 前缀树/结构化调度”三个流派切入对比。",
@@ -46,7 +54,7 @@ export const INTERVIEW_QUESTIONS: InterviewQuestion[] = [
   {
     id: "Q-002",
     title: "vLLM 中 PagedAttention 如何借鉴操作系统虚拟内存解决 KV Cache 碎片问题？",
-    companies: ["腾讯", "字节跳动", "阿里云", "米哈游"],
+    companies: ["腾讯", "字节跳动", "阿里云", "米哈游", "足下科技"],
     topics: ["推理引擎", "KV Cache"],
     difficulty: "Core",
     hint: "对比传统按 max_seq_len 连续预留带来的内部/外部碎片，画出逻辑 Block → 物理 Block Table 映射。",
@@ -63,7 +71,7 @@ export const INTERVIEW_QUESTIONS: InterviewQuestion[] = [
   {
     id: "Q-003",
     title: "C++ 虚函数的底层调用机制与性能开销是什么？热循环中该如何优化？",
-    companies: ["腾讯"],
+    companies: ["腾讯", "字节跳动"],
     topics: ["C++ / 系统"],
     difficulty: "Core",
     hint: "从对象内存里的 vptr → vtable 两次指针解引用、指令缓存 miss，以及编译器内联受阻三个层面作答。",
@@ -95,7 +103,7 @@ export const INTERVIEW_QUESTIONS: InterviewQuestion[] = [
   {
     id: "Q-005",
     title: "介绍一下 MPI 集合通信原语与 SPMD 模型，它们分别对应大模型并行训练的哪些场景？",
-    companies: ["腾讯", "字节跳动"],
+    companies: ["腾讯", "字节跳动", "小米"],
     topics: ["分布式训练", "集合通信"],
     difficulty: "Core",
     hint: "把 Send/Recv、Bcast、Reduce、AllReduce、AllGather、ReduceScatter、AlltoAll 逐一映射到 DP / TP / PP / MoE。",
@@ -291,7 +299,7 @@ export const INTERVIEW_QUESTIONS: InterviewQuestion[] = [
   {
     id: "Q-017",
     title: "大模型分布式训练中 DP、TP、PP 的切分维度与通信特点有何区别？实际如何组合？",
-    companies: ["MiniMax", "字节跳动", "腾讯"],
+    companies: ["MiniMax", "字节跳动", "腾讯", "小米", "小红书"],
     topics: ["分布式训练", "集合通信"],
     difficulty: "Core",
     hint: "记住黄金法则：机内高带宽 NVLink 走 TP，跨机中等通信走 PP，最外层扩展规模走 DP/ZeRO。",
@@ -371,7 +379,7 @@ export const INTERVIEW_QUESTIONS: InterviewQuestion[] = [
   {
     id: "Q-022",
     title: "请详细对比 SmoothQuant、AWQ 与 GPTQ 的核心原理、量化粒度与工程流程。",
-    companies: ["智谱 AI", "字节跳动"],
+    companies: ["智谱 AI", "字节跳动", "清程极智"],
     topics: ["模型量化"],
     difficulty: "Hard",
     hint: "记住一句话区分：SmoothQuant 转移难度（W8A8）、AWQ 保护显著通道（W4A16）、GPTQ 二阶 Hessian 逐列补偿（W4A16）。",
@@ -390,7 +398,7 @@ export const INTERVIEW_QUESTIONS: InterviewQuestion[] = [
   {
     id: "Q-023",
     title: "什么是序列并行（Megatron-SP vs DeepSpeed-Ulysses）？它们的通信模式和显存收益如何？",
-    companies: ["阶跃星辰", "字节跳动"],
+    companies: ["阶跃星辰", "字节跳动", "小米"],
     topics: ["分布式训练", "集合通信"],
     difficulty: "Hard",
     hint: "对比标准 TP 里 LayerNorm/Dropout 的冗余激活显存，以及 SP 拆解 AllReduce 与 Ulysses 切 Head 的差异。",
@@ -439,7 +447,7 @@ export const INTERVIEW_QUESTIONS: InterviewQuestion[] = [
   {
     id: "Q-026",
     title: "CUDA Shared Memory 的 Bank Conflict 是如何产生的？除了 Padding 还有哪些工业界解法？",
-    companies: ["高频冲刺", "字节跳动", "腾讯"],
+    companies: ["高频冲刺", "字节跳动", "腾讯", "英伟达", "足下科技"],
     topics: ["CUDA / 算子"],
     difficulty: "Hard",
     hint: "记住“同 Warp 访问同一 Bank 的不同地址才算冲突”，然后展开 Padding、XOR Swizzle 与转置布局。",
@@ -455,7 +463,7 @@ export const INTERVIEW_QUESTIONS: InterviewQuestion[] = [
   {
     id: "Q-027",
     title: "SGEMM 中的 Double Buffer（双缓冲）是如何隐藏访存延迟的？请讲清硬件调度与代码流水线。",
-    companies: ["高频冲刺", "字节跳动"],
+    companies: ["高频冲刺", "字节跳动", "小米", "足下科技"],
     topics: ["CUDA / 算子"],
     difficulty: "Hard",
     hint: "画出时间线：`[Load 0] → [Load 1 + Compute 0] → [Load 2 + Compute 1]`，让 LSU 与 FMA/Tensor Core 并行。",
@@ -470,7 +478,7 @@ export const INTERVIEW_QUESTIONS: InterviewQuestion[] = [
   {
     id: "Q-028",
     title: "对比传统 Global Load、`cp.async`（Ampere）与 `TMA`（Hopper）三代数据搬运机制的演进。",
-    companies: ["高频冲刺", "字节跳动"],
+    companies: ["高频冲刺", "字节跳动", "小米"],
     topics: ["CUDA / 算子"],
     difficulty: "Hard",
     hint: "核心看“是否经过寄存器中转”以及“地址计算与边界检查由谁完成”。",
@@ -487,7 +495,7 @@ export const INTERVIEW_QUESTIONS: InterviewQuestion[] = [
   {
     id: "Q-029",
     title: "国产 GPU 适配（如沐曦 / 燧原 / 昇腾等）时，底层硬件差异会带来哪些必须处理的工程细节？",
-    companies: ["高频冲刺", "腾讯"],
+    companies: ["高频冲刺", "腾讯", "足下科技"],
     topics: ["CUDA / 算子", "系统架构"],
     difficulty: "System",
     hint: "别只答“宏替换”，从 Warp Size、SMEM 容量、Warp 原语支持与 Tensor Core Tile 尺寸切入。",
@@ -536,7 +544,7 @@ export const INTERVIEW_QUESTIONS: InterviewQuestion[] = [
   {
     id: "Q-032",
     title: "如果一个开源模型接入推理框架后吞吐或延迟远不达标，你完整的排查 Profiling 路径是什么？",
-    companies: ["高频冲刺", "字节跳动", "米哈游"],
+    companies: ["高频冲刺", "字节跳动", "米哈游", "足下科技"],
     topics: ["推理引擎", "CUDA / 算子"],
     difficulty: "System",
     hint: "遵循“先看宏观瓶颈（CPU调度/GPU利用率/TTFT vs TPOT）→ 再抓 Nsight Systems Timeline → 最后 Nsight Compute 看单个热点算子”。",
@@ -547,6 +555,541 @@ export const INTERVIEW_QUESTIONS: InterviewQuestion[] = [
       "第三步：Nsight Compute（`ncu`）剖热点算子：检查是否误退化到了未优化的 PyTorch eager Attention（未走 FlashAttention/FlashInfer），核对算子的 Compute vs Memory 吞吐百分比、Bank Conflict 与 Occupancy。"
     ],
     followUp: "在 `nsys` 里怎么一眼认出代码里有人不小心写了 `tensor.cpu()` 或 `torch.cuda.synchronize()`？"
+  },
+
+  // === 芯片厂 · 英伟达 · AI Infra 校招 ===
+  {
+    id: "Q-033",
+    title: "NVIDIA GPU 的 SIMT（单指令多线程）与 CPU SIMD 有何本质区别？如何缓解 Warp Divergence？",
+    companies: ["英伟达", "芯片厂"],
+    topics: ["CUDA / 算子", "芯片 / 硬件"],
+    difficulty: "Core",
+    hint: "对比共享单一 PC 与每线程独立 PC/寄存器，再解释硬件 Active Mask 如何把分支分化串行化。",
+    tldr: "SIMT 让开发者用标量思维写代码却享受 32 宽向量吞吐；遇到 `if/else` 分支分化时，硬件通过 Active Mask 串行重放两条路径，最坏退化为 1/32 性能。",
+    answerPoints: [
+      "SIMT vs SIMD 核心差异：CPU AVX SIMD 共享 1 个 PC 和宽向量寄存器，必须显式写 intrinsics；GPU SIMT 由 32 个线程组成一个 Warp 锁步发射同一条指令，但每个线程拥有独立的寄存器与内存地址，支持写“标量风格”代码与独立的线程级条件分支。",
+      "Warp Divergence 硬件代价：当同 Warp 内线程走向 `if` 和 `else` 两条分支时，硬件通过活跃掩码（Active Mask）先屏蔽不满足条件的线程跑完 `if`，再翻转掩码跑 `else`，最后重新收敛。双向分化直接腰斩性能，32 路分化性能跌至 1/32。",
+      "工程消除策略：用三目条件选择（`select` / Predicated 指令）替换简单分支；在进 Kernel 前按条件重排/聚类数据（Data Reordering），或把条件判断粒度放大到整 Warp / Block 级别。"
+    ],
+    followUp: "Volta 架构引入 Independent Thread Scheduling 后，为什么同一 Warp 内的 `if/else` 性能惩罚依然存在？"
+  },
+  {
+    id: "Q-034",
+    title: "CUDA Kernel 的 Occupancy（占用率）受哪些硬件资源限制？为什么高 Occupancy 不一定带来最高性能？",
+    companies: ["英伟达", "小米", "芯片厂"],
+    topics: ["CUDA / 算子", "芯片 / 硬件"],
+    difficulty: "Hard",
+    hint: "列举每个 SM 的 Register File、Shared Memory 和 Block/Thread 上限，再权衡“延迟隐藏（TLP）vs 单线程指令/寄存器复用（ILP）”。",
+    tldr: "Occupancy 由每线程寄存器数、每 Block Shared Memory 占用与 Block 大小共同瓶颈决定；对于 Compute-bound 算子，适当牺牲 Occupancy 换取更多寄存器用于 Tiling/ILP 反而更快。",
+    answerPoints: [
+      "三大硬件资源约束（以 A100 每 SM 最大 64 Warp 为例）：① 寄存器（每 SM 65536 个 32-bit 寄存器，若每线程用 128 个则全 SM 最多驻留 512 线程 = 16 Warp = 25% Occupancy）；② 共享内存（如 164KB SMEM 下每 Block 占 82KB 则最多驻留 2 个 Block）；③ Block 线程数配置（太小浪费最大 Block 槽位上限，太多易触及单块资源墙）。",
+      "精准控制工具：用 `__launch_bounds__(maxThreadsPerBlock, minBlocksPerSM)` 提示编译器平衡寄存器分配，或编译期加 `-maxrregcount=N` 限流（但切忌压得太低触发 Local Memory 溢出）。",
+      "为什么不盲目追求 100% Occupancy：Memory-bound 算子通常需要 >50% Occupancy 来切换 Warp 掩盖 400+ cycle HBM 延迟；而 GEMM 等 Compute-bound 算子往往只要 ~25%–50% Occupancy 把 Tensor Core 喂饱，多出来的寄存器全用于 8×8 累加器与双缓冲 ILP，收益远超盲目拉高占用率。"
+    ],
+    followUp: "如果发现某算子在降低 Occupancy 后速度反而变快 20%，底层发生了什么变化？"
+  },
+  {
+    id: "Q-035",
+    title: "GPU 中的 L1 Cache、Shared Memory 与 L2 Cache 在物理位置、访问延迟与适用策略上有何区别？",
+    companies: ["英伟达", "小米", "足下科技"],
+    topics: ["芯片 / 硬件", "CUDA / 算子"],
+    difficulty: "Core",
+    hint: "区分“SM 私有同一块片上 SRAM（可配置 L1/SMEM 比例）”与“全芯片所有 SM 共享的 L2 前端缓存”。",
+    tldr: "L1 与 Shared Memory 共用 SM 内同一块高速 SRAM（~30 cycles），前者硬件自动管理后者显式编程控制；L2（40–72MB，~200 cycles）全 SM 共享，是跨 SM 数据复用与 HBM 的屏障。",
+    answerPoints: [
+      "作用域与延迟分层：L1/SMEM 是单 SM 私有（A100 共 192KB/SM，H100 228KB/SM，访问 ~30 cycles，总吞吐 ~19 TB/s/SM）；L2 由全部 SM 共享（V100 6MB → A100 40MB → H100 50MB → B200 持续放大，延迟 ~200 cycles，Cache Line 128B）。",
+      "可编程配比实战：需要大 Tile 的 GEMM / FlashAttention 通过 `cudaFuncSetAttribute(..., PreferredSharedMemoryCarveout, 100)` 将片上 SRAM 优先让给 Shared Memory（A100 最高 164KB）；而存在大量不规则 Global 随机访存的 Kernel 则倾向增大 L1 Cache 比例。",
+      "L2 驻留控制（Ampere+）：可用 `cudaAccessPolicyWindow` 将高频热点索引表或权重切片持久化固定在 40–50MB L2 中，避免被大流量流式张量冲刷踢出。"
+    ],
+    followUp: "Global Memory 的只读路径 `__ldg()` 走的是 L1 还是专门的 Texture/Read-Only Cache？"
+  },
+  {
+    id: "Q-036",
+    title: "NVIDIA GPU 上的指令级并行（ILP）是什么？如何结合独立累加器与 `cp.async` 在低 Occupancy 下压榨性能？",
+    companies: ["英伟达", "芯片厂"],
+    topics: ["CUDA / 算子", "芯片 / 硬件"],
+    difficulty: "Hard",
+    hint: "区别于切换多个 Warp 的 TLP（线程级并行），ILP 是在单线程/单 Warp 内部把无依赖的流水线指令并行塞满。",
+    tldr: "ILP 利用 SM 内多个独立功能单元与指令多级流水线延迟，在单线程内用多个无依赖累加器和异步拷贝同时发射指令，是 TLP 的关键补充。",
+    answerPoints: [
+      "硬件基础与 Little's Law：SM 内部同时拥有 FP32、INT、Load/Store、Tensor Core 等独立硬件单元；且单条 FMA/MMA 指令有 ~4–8 个周期流水线延迟。若单个 Warp 只发 1 条指令就死等结果，算力利用率仅 1/8；必须在等待期间持续喂入 4–8 条无数据依赖的独立指令。",
+      "典型低 ILP vs 高 ILP 写法：不要连续执行 `sum += data[i]`（强数据依赖链必须等上一拍完成）；改写为 4 个或 8 个独立累加器 `sum0..sum3` 并配合 `#pragma unroll` 展开循环，末尾再合并。",
+      "与矢量加载及 `cp.async` 配合：每线程用 `float4` 一次发射 128-bit 请求或预先发射两步异步 `cp.async`，让访存请求在途的同时，Tensor Core/CUDA Core 继续执行当前块乘法，无需超高 Occupancy 即可打满带宽与算力。"
+    ],
+    followUp: "如果一个线程为了追求高 ILP 开太多独立累加器，最终会撞上什么硬件墙？"
+  },
+  {
+    id: "Q-037",
+    title: "在高性能 GEMM Kernel（如 CUTLASS）中，为什么单个线程常负责计算 8×8 子块？三级 Tiling 如何协同？",
+    companies: ["英伟达", "寒武纪"],
+    topics: ["CUDA / 算子", "芯片 / 硬件"],
+    difficulty: "Hard",
+    hint: "算算 Arithmetic Intensity（8×8 计算 64 次 FMA 只读 16 个输入元素），并对照每线程 255 个寄存器上限。",
+    tldr: "8×8 子块把单线程寄存器算术强度从 0.5 拉高到 4.0（4×4 太小复用不足，16×16 需 256+ 寄存器直接溢出），恰好卡在算术强度与寄存器容量甜点上。",
+    answerPoints: [
+      "数据复用与算术强度跃升：每轮 K 维迭代中，若线程只算 1×1 元素需读 2 个数做 1 次 FMA（复用比 0.5）；算 8×8 子块时，从 SMEM 加载 A 的 8 个数和 B 的 8 个数（外积 16 次 Load），却一口气执行 64 次 FMA，寄存器内算术强度暴涨 8 倍至 4.0。",
+      "精准卡位寄存器甜点：8×8 累加器占 64 个 FP32 寄存器，加上 A/B 缓存与循环控制变量约 90–100 个寄存器；远低于单线程 255 物理上限且保留不错 Occupancy。若扩大到 16×16 则单累加器就爆 256 个，立刻引发 Local Memory Spill（降速百倍）。",
+      "三级层次化 Tiling 协同（以 CUTLASS 为例）：ThreadblockTile（如 128×128×32）驻留 SMEM 复用 Global → WarpTile（如 64×64×32）在 Warp 间协同 → Thread/Instruction Tile（8×8 或 Tensor Core 16×8×8）在寄存器高速完成累加。"
+    ],
+    followUp: "如果在算 Thread Tile 8×8 时采用向量化 LDS.128 读取 Shared Memory，对寄存器布局和避免 Bank Conflict 有什么要求？"
+  },
+  {
+    id: "Q-038",
+    title: "CUDA 如何实现高性能并行前缀和（Prefix Sum / Scan）？Blelloch 两阶段与 CUB Decoupled Lookback 有何优势？",
+    companies: ["英伟达"],
+    topics: ["CUDA / 算子"],
+    difficulty: "Hard",
+    hint: "先画 Blelloch 的 Up-sweep Reduce + Down-sweep 分发树，再解释跨 Block 如何靠单 Kernel Lookback 免去多轮重启。",
+    tldr: "Block 内用 Warp Shuffle (`__shfl_up_sync`) + Bank-free Blelloch 树实现 O(N) 工作量扫描；跨百万级元素大数组时，CUB 用 Decoupled Lookback 让单 Kernel 一遍过完成全局扫描。",
+    answerPoints: [
+      "Blelloch 双阶段算法（Work-efficient）：第一阶段 Up-sweep 自底向上按倍增步长归约求总和；第二阶段把根节点清零后自顶向下按左右交换规则 Down-sweep 分发前缀，总运算量 O(N)、深度 O(log N)，彻底避免朴素 Hillis-Steele 的 O(N log N) 冗余运算。",
+      "Warp 级极致加速：Block 内按 32 线程 Warp 用 5 步 `__shfl_up_sync` 在寄存器零同步完成局部 Scan；各 Warp 尾部结果写入极小的 Shared Memory 数组（加 Padding 避开步长倍增引发的 Bank Conflict）二次扫描即可。",
+      "大规模跨 Block 协同（CUB Decoupled Lookback）：传统方案需“各块局部 Scan → 扫描块和数组 → 回加偏移”三个 Kernel 读写两轮 HBM；CUB 让每个 Block 算完局部和后写状态标志到全局内存，后续 Block 向前动态轮询 Lookback 并叠加前驱结果，单 Kernel 访存量直降近半。"
+    ],
+    followUp: "为什么做 Warp 内 32 元素的 Prefix Sum 时选择 `__shfl_up_sync` 而不是规约常用的 `__shfl_down_sync`？"
+  },
+
+  // === 芯片厂 · 寒武纪 · AI Infra 实习 ===
+  {
+    id: "Q-039",
+    title: "W8A8（INT8）与 W4A16 量化的具体工程流程是什么？两者对 Prefill 与 Decode 阶段有何不同收益？",
+    companies: ["寒武纪", "芯片厂", "智谱 AI"],
+    topics: ["模型量化", "推理引擎"],
+    difficulty: "Core",
+    hint: "对比 INT8 Tensor Core（算力翻倍）与 INT4 权重要缩（显存与 Decode 带宽砍至 1/4，算仍是 FP16）。",
+    tldr: "W8A8 权激活双量化能直接调用 INT8 Tensor Core 把 Prefill 算力推到 FP16 的 2×；W4A16 仅压缩权重并实时反量化为 FP16 计算，主攻显存容量与 Decode 带宽墙。",
+    answerPoints: [
+      "W8A8（全 INT8）工程流程：权重离线按 Per-channel 算 Scale，激活需经 128–512 条校准数据或在线 Per-token 动态定标（通常配合 SmoothQuant 抑制通道离群值），推理时直接进 INT8 Tensor Core 矩阵乘 → INT32 累加 → Rescale 回 FP16。",
+      "W4A16（纯权重量化）工程流程：以 `group_size=128` 分组计算 Scale 与 Zero-point，把 2 个 4-bit 整数紧缩打包进 1 个 INT8 存储；Decode 计算前将 INT4 Load 到寄存器，通过位运算快速 Unpack + Dequant 成 FP16 再进 FP16 Tensor Core 乘法。",
+      "阶段加速分化：Prefill 属于 Compute-bound，W8A8 利用 2× INT8 峰值算力收益显著而 W4A16 无加速甚至略慢；Decode 属于重度 Memory-bound，W4A16 直接把权重读取流量砍成 1/4（7B 模型从 14GB 缩至 ~3.5GB），实测 Decode 加速可达 2–3×。"
+    ],
+    followUp: "在端侧无专用 INT8 Tensor Core 或小 Batch 场景下，W4A16 反量化那几条位运算指令为什么不会成为瓶颈？",
+    relatedNoteSlug: "activation-vs-weight-quantization",
+    relatedNoteTitle: "激活量化与权重量化的硬件瓶颈拆解"
+  },
+  {
+    id: "Q-040",
+    title: "面对大模型权重或激活中的极端离群点（Outlier），工业界有哪些经典量化治理方案？",
+    companies: ["寒武纪", "智谱 AI", "字节跳动"],
+    topics: ["模型量化", "芯片 / 硬件"],
+    difficulty: "Hard",
+    hint: "覆盖混合精度分解（LLM.int8）、细粒度分组（Per-group）、分布截断（Clipping/NF4）、难度迁移（SmoothQuant）以及正交旋转（Hadamard）。",
+    tldr: "离群点会把量化 Scale 撑爆导致正常区间精度崩塌；工程上靠“拆出来保留 FP16（LLM.int8）、拆小分组隔离（Per-group）、等比平滑迁移（SmoothQuant）或哈达玛正交打散（QuIP#）”。",
+    answerPoints: [
+      "混合精度分离（LLM.int8()）：设定阈值（如 |x| ≥ 6.0），把占极少数的 Outlier 通道单独剥离保持 FP16 GEMM，其余 99.9% 正常通道走 INT8 GEMM 后结果相加；精度无损但异构拆拼调度开销高。",
+      "分组隔离与截断校准：权重采用 `group_size=64/128` 的 Per-group 量化，即便某一组藏有极大权重也只污染该小组的 Scale；激活校准用 MSE/Percentile 找最优 Clipping 阈值截断极值保整体分布。",
+      "非均匀与旋转压缩：QLoRA 针对正态分布权重提出分位点等概率的 NF4；前沿 FP4/INT4 方案（QuIP# / QuaRot / SpinQuant）进一步用随机或哈达玛（Hadamard）正交矩阵旋转权重与激活，在数学等价前提下把少数尖刺离群值均匀摊平到全通道。"
+    ],
+    followUp: "为什么哈达玛正交变换（Hadamard Transform）能压平 Outlier 且在推理时的在线开销很低？",
+    relatedNoteSlug: "quantization-taxonomy",
+    relatedNoteTitle: "大模型量化技术全景分类学"
+  },
+  {
+    id: "Q-041",
+    title: "请从访存、计算与调度三个维度，系统梳理 GPU / NPU 底层算子的核心优化手段。",
+    companies: ["寒武纪", "理想汽车", "芯片厂"],
+    topics: ["CUDA / 算子", "芯片 / 硬件"],
+    difficulty: "Core",
+    hint: "分别对应 Roofline 上的三类受限算子：Memory-bound、Compute-bound 与 Latency-bound。",
+    tldr: "访存侧靠合并读写 + 向量化 + 片上 Tiling 压流量；计算侧靠 Tensor Core/Cube + 双缓冲 ILP 喂满流水线；调度侧靠算子融合 + Warp 原语减少同步与 Launch。",
+    answerPoints: [
+      "访存优化（破除 Memory-bound，常见提速 2–8×）：确保同 Warp 32 线程按连续地址 Coalesced 访存（128B 单事务）；使用 `float4` 128-bit 向量化指令将访存指令数降为 1/4；通过 Shared Memory / Local Buffer Tiling 实现一次加载、反复复用。",
+      "算力优化（破除 Compute-bound，提速 10×+）：将矩阵算子对齐 Tensor Core / 昇腾 Cube 等专用矩阵指令原生 Tile 维度；用 Register Tiling 减少 SMEM 回读；搭配 `#pragma unroll` 展开循环与多路独立累加器提升单线程 ILP。",
+      "调度优化（破除 Latency-bound）：垂直或横向融合相邻 Elementwise/Norm 算子砍掉中间 HBM 读写与 ~5μs Kernel Launch；用 `__shfl_sync` Warp 原语替代 Block 级 `__syncthreads()`；对长循环引入 `cp.async` / Double Buffering 实现计算搬运重叠。"
+    ],
+    followUp: "给一个全新陌生的算子，你如何用 Nsight Compute 第一眼判定当前首先该攻访存、算力还是调度？"
+  },
+
+  // === 智驾车企 · 理想 & 蔚来 · 异构部署与编译 ===
+  {
+    id: "Q-042",
+    title: "CPU、GPU 与 NPU（车载/端侧 AI 加速芯片）在架构哲学、内存模型与优化重心上有何本质差异？",
+    companies: ["理想汽车", "小鹏汽车", "小米"],
+    topics: ["芯片 / 硬件", "端侧 / 编译"],
+    difficulty: "Core",
+    hint: "一句话定位：CPU 重单线程低延迟、GPU 重极高吞吐与大规模 SIMT、NPU 重确定性计算图下的极致 TOPS/W 能效比。",
+    tldr: "CPU 用大缓存与乱序执行优化复杂控制流低延迟；GPU 用海量轻量线程掩盖访存拼绝对吞吐；NPU 砍掉复杂调度，靠软件显式 DMA 搬运与专用 Cube/Vector 追求车规级低功耗能效。",
+    answerPoints: [
+      "CPU（延迟与通用逻辑王者）：少数强核（4–128 核）、多级硬件自动一致性缓存、深流水线分支预测；优化重心在 AVX-512/NEON SIMD、Cache Line 友好布局、NUMA 绑核与 PGO/LTO，适合前/后处理及强分支控制流。",
+      "GPU（大吞吐并行怪兽）：数千 CUDA Core + Tensor Core，靠极高内存带宽（2–3.35 TB/s HBM）与上万并发 Warp 零开销切换隐藏访存延迟；优化重心在 Occupancy、合并访存、Swizzle 与 Tensor Core 映射，适合大模型训练与大并发推理。",
+      "NPU（能效比专家，常见 5–10 TOPS/W）：面向智驾车端与手机严苛 TDP 约束，剔除硬件 Cache 一致性等高功耗逻辑，改由编译器/程序员显式编排 MTE/DMA 搬运本地 SRAM，构建“Load → Cube 矩阵乘 / Vector 算子 → Store”确定性三级流水重叠。"
+    ],
+    followUp: "为什么同一套 Transformer 模型在 NVIDIA GPU 上跑得飞快，直接搬上车载 NPU 却可能因为某个 Reshape/Gather 算子掉回 CPU 导致整体耗时暴增？"
+  },
+  {
+    id: "Q-043",
+    title: "BatchNorm（批归一化）的核心作用是什么？深度网络训练出现梯度消失与梯度爆炸各有哪些常见解决思路？",
+    companies: ["理想汽车", "蔚来汽车"],
+    topics: ["系统架构", "分布式训练"],
+    difficulty: "Core",
+    hint: "对比激活函数（ReLU vs Sigmoid）、残差直通路径（1 + ∂F/∂x）、初始化与梯度裁剪 / Warmup。",
+    tldr: "BatchNorm 对 Mini-batch 通道做零均值单位方差归一并缩放，稳住中间分布与梯度范数以允许更大学习率；梯度消失靠残差/Norm/ReLU，梯度爆炸靠 Clip/Warmup/L2。",
+    answerPoints: [
+      "BatchNorm 作用机理：对每个 Feature Channel 计算 batch 内均值方差归一化，再用可学习 γ、β 恢复表达力；核心收益是抑制 Internal Covariate Shift、降低权重初始化敏感度，并将激活稳在 [-2, 2] 安全区从而放大可用学习率（收敛提速数倍）。",
+      "梯度消失（深层梯度指数衰减）解法：采用正区间导数恒为 1 的 ReLU / GELU 替代饱和 Sigmoid；引入残差连接（ResNet Skip Connection）确保反向导数含常数项 1；辅以 LayerNorm/RMSNorm（LLM 标配，摆脱 Batch Size 依赖）与 Kaiming/Xavier 方差守恒初始化。",
+      "梯度爆炸（梯度指数膨胀 NaN）解法：全局梯度范数裁剪 `clip_grad_norm_(max_norm=1.0)`、训练初期 Learning Rate Warmup 防止随机权重产生剧烈步长，以及 FP32 累加与 Weight Decay 正则。"
+    ],
+    followUp: "为什么大语言模型（Transformer）普遍放弃 BatchNorm 而改用 LayerNorm / RMSNorm？"
+  },
+  {
+    id: "Q-044",
+    title: "请完整梳理 TensorRT 的模型编译优化流程，并对比 TensorRT 与 OpenVINO 的核心差异及选型场景。",
+    companies: ["蔚来汽车", "智驾车企"],
+    topics: ["端侧 / 编译", "推理引擎"],
+    difficulty: "Core",
+    hint: "串联 ONNX Parser → Network Builder（图融合/INT8 校准/Kernel Auto-tuning/显存生命周期复用）→ `.engine` 序列化运行时。",
+    tldr: "TensorRT 通过层融合、INT8 熵校准、真机 Kernel Auto-tuning 与生命周期显存复用把 NVIDIA GPU 推理榨到极限；OpenVINO 则主攻 Intel x86 CPU/核显/边缘端部署。",
+    answerPoints: [
+      "TensorRT 编译与优化全链路：PyTorch 导出 ONNX 后经 Parser 构建内部 Network Definition，Builder 阶段核心执行五大优化——垂直/水平层融合（如 Conv+BN+ReLU 融成单 Kernel）、FP16/INT8 KL 散度校准、基于当前 GPU 型号实测 Auto-Tuning 最优 Kernel、张量生命周期分析复用 30–50% 显存，以及多分支 Multi-Stream 并发，最终序列化为 `.engine` 文件供 C++ Runtime 执行。",
+      "TensorRT vs OpenVINO 核心对比：TensorRT 深度绑定 NVIDIA GPU，依赖 Tensor Core 与闭源核心算子实现最低 GPU 延迟（LLM 对应 TRT-LLM）；OpenVINO 面向 Intel CPU（利用 AVX-512 VNNI / AMX 与 Winograd 卷积）、iGPU 与无独显边缘盒子，开源灵活性更高。",
+      "架构选型原则：纯 NVIDIA 云卡/车载 Orin 等追求极限性能首选 TensorRT（自定义算子写 TRT Plugin）；x86 CPU/边缘工控部署选 OpenVINO；需要一套代码无缝多端切换快速上线则以 ONNX Runtime 分别挂载两者的 Execution Provider。"
+    ],
+    followUp: "导出动态 Batch/动态分辨率 ONNX 给 TensorRT Build Engine 时，为什么必须显式配置 Optimization Profile（min/opt/max shape）？"
+  },
+  {
+    id: "Q-045",
+    title: "TVM 深度学习编译器的“计算与调度分离”如何实现？Relay 图优化与 TIR 算子调度（及 AutoTVM/Ansor）各自负责什么？",
+    companies: ["蔚来汽车", "OPPO", "小米"],
+    topics: ["端侧 / 编译", "系统架构"],
+    difficulty: "Hard",
+    hint: "对比高层 Relay/Relax（算子融合、布局转换）与底层 TIR（split/tile/bind/vectorize），再对比 Template 搜参 vs 自动 Sketch 搜索。",
+    tldr: "TVM 用高级图 IR（Relay/Relax）做跨算子融合与布局变换，再下沉到低级循环 IR（TIR）靠调度原语把同一份数学计算映射到各种异构芯片的硬件存储层次。",
+    answerPoints: [
+      "计算与调度分离思想：同一算子（如 `C[i,j] = sum_k A[i,k]*B[k,j]`）数学描述完全硬件无关，而具体的循环分块（split/tile）、循环重排（reorder）、向量化（vectorize）、共享内存缓存（cache_read）与线程绑定（bind `blockIdx`/`threadIdx`）全拆到独立 Schedule 脚本里描述。",
+      "两级优化分工：前端导入模型转 Relay/Relax 图 IR，执行算子融合、常量折叠、死代码消除、形状推断与布局转化（如 NCHW→NHWC）；随后下沉为 TIR 循环 IR，根据目标 `target` 参数（SM 数、SMEM 容量、寄存器数）应用调度原语生成 CUDA/LLVM/Metal 代码。",
+      "Auto-Tuning 自动化演进：AutoTVM 依赖专家手写带可调旋钮的 Schedule Template，靠 XGBoost + 模拟退火找最优参数；Ansor（Auto-Scheduler）与 TVM Unity Meta-Schedule 彻底摆脱人工模板，依据计算图 DAG 自动生成 Sketch 演化搜索并在真机实测闭环淘汰模型预测误差。"
+    ],
+    followUp: "为什么说手写 CUTLASS / CUDA Kernel 上限依然往往高于 TVM Auto-Tuning？主要差距卡在哪些硬件新特性上？"
+  },
+  {
+    id: "Q-046",
+    title: "Linux 多进程通信（IPC）有哪些常用手段？深度学习训练框架与推理系统（DataLoader / DDP / vLLM）各自用了哪几种？",
+    companies: ["蔚来汽车", "腾讯"],
+    topics: ["C++ / 系统", "系统架构"],
+    difficulty: "Core",
+    hint: "列举 Pipe / FIFO / Shared Memory / mmap / Unix Socket / Signal，并一一对应 PyTorch 与 vLLM 多进程架构。",
+    tldr: "大张量高吞吐首选共享内存（`/dev/shm` 或 CUDA IPC），控制信令常用 Unix Domain Socket / ZeroMQ，跨机多节点训练则走 NCCL P2P + IB RDMA 零拷贝。",
+    answerPoints: [
+      "经典 Linux IPC 谱系：匿名/命名管道（流式半双工，简单但有缓冲区限制）、共享内存（`shm` / `mmap`，无内核数据二次拷贝，速度最快但需配合信号量/锁同步）、消息队列、信号（异步轻量通知）及本地/网络 Socket（全双工通用控制面）。",
+      "PyTorch 训练工程实战：`DataLoader(num_workers>0)` 的 Worker 进程把预处理好的 Tensor 放入 `/dev/shm` 共享内存并仅通过 Pipe 传递句柄指针，实现主进程零拷贝取数；多卡 DDP/多机训练由 NCCL 接管，机内走 NVLink/PCIe P2P (`cudaIpcMemHandle`)，机间走 InfiniBand GPUDirect RDMA。",
+      "推理服务架构实战：vLLM V1 / SGLang 将前端 HTTP Tokenizer（Python GIL 隔离）、核心 Scheduler 与多卡 Worker 拆成独立进程，控制面指令流走高速 Unix Domain Socket / ZMQ，权重或局部张量交换直接挂共享内存。"
+    ],
+    followUp: "在容器（Docker / K8s）里运行 PyTorch DataLoader 时，为什么经常报错 `Bus error (core dumped)` 或 `/dev/shm` 不足？"
+  },
+  {
+    id: "Q-047",
+    title: "C++11 三种智能指针（`unique_ptr`、`shared_ptr`、`weak_ptr`）在 AI 推理引擎内存管理中分别有什么实战应用？",
+    companies: ["蔚来汽车", "小米", "字节跳动"],
+    topics: ["C++ / 系统", "推理引擎"],
+    difficulty: "Core",
+    hint: "把三者精准映射到：模型实例独占所有权（unique_ptr）、KV Block 多分支共享引用计数（shared_ptr）和 Prefix Cache 观察者（weak_ptr）。",
+    tldr: "`unique_ptr` 零额外开销管理独占 Tensor/模型句柄，`shared_ptr` 管理 Beam Search/前缀共用的 KV Block 生命周期，`weak_ptr` 打破缓存池循环引用或失效检测。",
+    answerPoints: [
+      "`std::unique_ptr`（零开销独占所有权）：内部仅占 1 个裸指针大小（无自定义删除器时与裸指针同体积），禁拷贝仅允许 `std::move` 转移，适合模型工厂返回值、文件/CUDA Stream RAII 句柄以及单一请求的独享 Buffer。",
+      "`std::shared_ptr`（原子引用计数共享）：内部带 Control Block 记录强/弱引用计数，天然契合 Beam Search 与请求前缀共享的场景——多个活跃 Sequence 共同指向同一个 KV Physical Block，只有最后一个引用销毁时才自动归还显存池；注意优先用 `std::make_shared` 合并对象与控制块内存分配。",
+      "`std::weak_ptr`（非拥有型观察者）：用于 Prefix Cache 哈希索引或双向树节点父指针——不增加强引用计数从而打破环状引用泄漏；查询缓存命中时通过 `.lock()` 原子升级验证 Block 是否依然存活。"
+    ],
+    followUp: "为什么高并发推理引擎热点路径（如每微秒调度的 Block Pool）往往避免频繁拷贝 `std::shared_ptr` 而自己维护轻量非原子整型引用计数？",
+    relatedNoteSlug: "vllm-prefix-cache",
+    relatedNoteTitle: "vLLM Automatic Prefix Caching 与物理块复用"
+  },
+
+  // === 手机 + 硬件厂 · 小米 & OPPO ===
+  {
+    id: "Q-048",
+    title: "FlashAttention v2 如何把显存占用与 HBM 访问量压低？为什么它无需保存巨大的 N×N 注意力分数矩阵？",
+    companies: ["小米", "足下科技", "字节跳动"],
+    topics: ["CUDA / 算子", "系统架构"],
+    difficulty: "Hard",
+    hint: "抓住两大支柱：片上 Shared Memory 分块 Tiling（Br × Bc）+ Online Softmax 动态追踪行最大值 m 与归一化分母 l。",
+    tldr: "Standard Attention 必须将 N×N Scores 矩阵写回慢速 HBM 再读出；FlashAttention 把 Q、K、V 切成小块搬入 SMEM，并用 Online Softmax 一遍流式归约直出最终 Output，彻底消除 O(N²) HBM IO。",
+    answerPoints: [
+      "IO 瓶颈剖析：传统 PyTorch 实现把 `S = QK^T`、`P = softmax(S)`、`O = PV` 拆成多次独立 Kernel，每次都得把高达 O(N²) 的中间矩阵来回写进 2TB/s 的 HBM，长序列下 80%+ 时间全耗在搬运而非算力。",
+      "Tiling + Online Softmax 融合等价推导：外层对 Q 分块 Br，内层依次拉取 K/V 分块 Bc 放进极快的 SMEM；每算完一块局部 `S_ij`，动态更新当前行最大值 m_new 并用缩放因子 exp(m_old - m_new) 修正历史分母 l 与局部输出 O_i，数学上与全局 Softmax 100% 等价。",
+      "FlashAttention v2 关键工程升级：调整内外层循环顺序（Q 放外层减少对 HBM Output 的原子/反复写入）、减少非矩阵乘指令（如延迟做除以最终分母 `1/l` 到最末尾一次完成），进一步大幅拉升 Tensor Core 有效算力占比。"
+    ],
+    followUp: "在 FlashAttention 反向传播重算（Recomputation）时，为什么前向不用存完整 P 矩阵却仍能快速算回梯度？",
+    relatedNoteSlug: "flash-attention-tiling",
+    relatedNoteTitle: "FlashAttention 第一性原理与 Tiling 推导"
+  },
+  {
+    id: "Q-049",
+    title: "请推导 Ring AllReduce 的通信容量与延迟公式，并与 Tree AllReduce 对比各自的适用网络拓扑与消息大小。",
+    companies: ["小米", "腾讯"],
+    topics: ["集合通信", "分布式训练"],
+    difficulty: "Hard",
+    hint: "把 Ring 拆成 N-1 步 Reduce-Scatter + N-1 步 AllGather，套入 T = α·steps + bytes/BW 模型。",
+    tldr: "Ring AllReduce 单卡总收发量收敛于 2M（理论带宽下界最优），但步数呈 O(N) 线性增长；Tree AllReduce 把步数压到 O(log N)，小消息或大集群下延迟优势高达数十倍。",
+    answerPoints: [
+      "Ring AllReduce 带宽最优证明：设 N 张卡各有大小为 M 的梯度，切成 N 份每份 M/N。Reduce-Scatter 阶段 N-1 步、AllGather 阶段 N-1 步，单卡累计发送量精准为 2·(N-1)/N · M，当 N 增大时逼近极值 2M，完全吃满环形链路带宽且与机器数无关。",
+      "延迟瓶颈暴露：每次通信耗时 α + M/(N·BW)（α 为网络握手启动延迟），Ring 总步数为 2(N-1)，当卡数 N=256 且消息很小时，光是 510α 的串行握手延迟就能把计算卡死。",
+      "Tree vs Ring 的 NCCL 自动调度：Double Binary Tree 将步骤数降到 2·log₂(N) 且通过双树互补解决单根带宽瓶颈。NCCL 在底层动态按消息阈值（如 <256KB 的小张量延迟敏感用 Tree，>256KB 大梯度带宽敏感用 Ring）与 NVLink/IB 物理拓扑自动切换。"
+    ],
+    followUp: "在单机 8 卡 NVLink 全互联环境下，为什么最新的 NCCL NVLS（NVSwitch Sharp）还能比传统 Ring 更快？",
+    relatedNoteSlug: "nccl-ring-allreduce",
+    relatedNoteTitle: "NCCL Ring-AllReduce 与集合通信带宽推导"
+  },
+  {
+    id: "Q-050",
+    title: "一个标准现代 Transformer（如 LLaMA/Qwen）层内包含哪些算子？它们的计算量与访存开销分布如何？",
+    companies: ["小米", "字节跳动"],
+    topics: ["系统架构", "CUDA / 算子"],
+    difficulty: "Core",
+    hint: "拆分 Attention（QKV 投影、RoPE、QK^T/Softmax/PV、O 投影）、MLP（SwiGLU Gate/Up/SiLU/Down）与 RMSNorm+Residual。",
+    tldr: "大模型中 90%+ 的 FLOPs 都在 Attention 投影与 SwiGLU MLP 的 GEMM 矩阵乘里，而不到 10% 计算量的 RMSNorm/RoPE/Softmax 却常因访存受限拖慢推理延迟。",
+    answerPoints: [
+      "Attention 子层算子链：Pre-RMSNorm → Q/K/V 线性投影（常合并为 1 个大 QKV GEMM）→ Q/K 旋转位置编码 RoPE → `QK^T/sqrt(d)` + Causal Mask + Softmax + `P·V` → Output 线性投影 GEMM + Residual Add。",
+      "SwiGLU MLP 子层算子链：Pre-RMSNorm → Gate 与 Up 两条并行的升维投影（常合并为一个 `2 × intermediate_size` GEMM）→ 逐元素 `SiLU(Gate) * Up` → Down 降维投影 GEMM + Residual Add；末端接 LM Head + Cross-Entropy / Sampling。",
+      "Infra 优化分工规律：训练与长文 Prefill 时上述 GEMM 占 90%+ 总耗时，决定上限的是 Tensor Core；而 Decode 阶段与小 Batch 下，`RMSNorm`、`RoPE`、`Residual Add` 与 `SiLU` 这类 AI < 5 的轻算子占据了海量 Kernel Launch 与 HBM 读写次数，正是算子融合与 CUDA Graph 的核心主战场。"
+    ],
+    followUp: "把 Attention 的 Q/K/V 三个投影合并成一次大矩阵乘（Packed QKV GEMM）除了减少 Kernel 启动，还能提升什么硬件指标？"
+  },
+  {
+    id: "Q-051",
+    title: "Python 深拷贝与浅拷贝的底层机制是什么？深度学习工程中 NumPy / PyTorch 切片视图有哪些隐蔽坑点？",
+    companies: ["小米"],
+    topics: ["C++ / 系统"],
+    difficulty: "Core",
+    hint: "区分最外层引用复用（`copy.copy`）vs `memo` 字典递归克隆（`copy.deepcopy`），以及 Tensor `.view()` / slice 与 `.clone()` 的内存共享关系。",
+    tldr: "浅拷贝仅克隆外层容器指针、共享内层可变对象，深拷贝通过 memo 字典防环递归拷贝全部层级；而在 NumPy/PyTorch 中普通切片连外层也是底层 Storage 共享视图，原地修改会静默污染原张量。",
+    answerPoints: [
+      "`copy.copy`（浅拷贝）与 `copy.deepcopy`（深拷贝）：`a[:]`、`list(a)`、`dict.copy()` 均为浅拷贝，只复制顶层容器地址而复用子对象引用；`deepcopy` 递归复制整棵对象图并内置 `memo` 字典记录 `id(obj)` 防止循环引用无限爆栈。",
+      "不可变对象的特例陷阱：`int`/`str`/`tuple` 等不可变元素浅拷贝常直接复用引用；但若 `tuple` 内部嵌套了 `list`（如 `([1,2], 3)`），浅拷贝后修改内部列表依然会双向穿透。",
+      "AI 框架高频内存陷阱：NumPy 切片 `b = arr[:10]` 与 PyTorch `.view()` / `.transpose()` / `.slice()` 全是零拷贝视图（共享底层 `data_ptr` / `Storage`），原地操作 `b += 1` 或 `inplace=True` 会直接篡改原 Tensor！仅在 `.reshape()` 跨步不连续时才隐式分配新内存，显式隔离必须调用 `.copy()` 或 `.clone()`。"
+    ],
+    followUp: "为什么 PyTorch 的 `.transpose()` 之后紧接 `.view()` 会直接报错？`.reshape()` 与 `.contiguous()` 底层做了什么？"
+  },
+  {
+    id: "Q-052",
+    title: "在神经网络训练与推理部署中，NCHW 与 NHWC 数据布局有何优劣？为什么推理引擎与移动端偏爱 NHWC？",
+    companies: ["OPPO", "小米", "寒武纪"],
+    topics: ["端侧 / 编译", "芯片 / 硬件"],
+    difficulty: "Core",
+    hint: "看哪个维度放在内存最内层（stride=1）：Channel 放最后时同一像素的多通道在内存紧挨着，天然契合 Tensor Core 归约与向量加载。",
+    tldr: "NCHW 对 PyTorch/cuDNN 传统训练最友好且易表达广播；NHWC 把同一空间像素的 C 个通道连续存放，免去了 Im2col 重排开销，能直接匹配 Tensor Core、INT8 向量内积及移动端 SIMD 访存。",
+    answerPoints: [
+      "内存连续性本质差异：NCHW 按平面存储（同通道整张图连续）；NHWC 按像素存储（某位置 `(h, w)` 的全部 `0..C-1` 通道在物理内存中相邻排列）。",
+      "Tensor Core 与端侧偏爱 NHWC 的原因：卷积计算每次是对同一像素点的全部输入通道 C 做点积规约。NHWC 让单次 `128-bit` 向量加载（如一次读 16 个 INT8 通道）恰好送进 Tensor Core MMA / ARM NEON / NPU Cube 累加，且无需频繁插入额外转置算子。",
+      "工程调度建议：训练侧通常维持 Framework 默认 NCHW（启用 TF32/FP16 AMP 时 cuDNN 也常在内部自动转 NHWC）；TensorRT / TVM / TFLite 等部署引擎则在图优化阶段统一插入 `Layout Transform` 把骨干网络转成 NHWC 或 `NC/32HW32` 硬件友好格式。"
+    ],
+    followUp: "既然 NHWC 在 Tensor Core 上更高效，为什么早期框架不默认全部用 NHWC？现在 PyTorch 用 `channels_last` 需要注意什么坑？"
+  },
+  {
+    id: "Q-053",
+    title: "CUDA 编程中什么时候反而应该关闭/绕过 Shared Memory？如果某个特定 Shape 导致 SMEM 算错该如何排查？",
+    companies: ["OPPO", "寒武纪"],
+    topics: ["CUDA / 算子"],
+    difficulty: "Hard",
+    hint: "想想“零数据复用 + 极度稀疏冲突 + SMEM 挤爆 Occupancy”三种反作用场景，再用 `compute-sanitizer` 与分支同步规范排查 Bug。",
+    tldr: "当数据只读一次毫无复用、访存极度随机导致严重 Bank Conflict、或 SMEM 挤垮 Occupancy 时应直走全局内存 L1/L2；特定 Shape 算错则按“索引越界 → 分支内 `__syncthreads()` 死锁 → `compute-sanitizer`”顺序精准定位。",
+    answerPoints: [
+      "何时果断放弃 Shared Memory：① 元素级（Elementwise）等数据复用率为 1 的算子，经 SMEM 反而多一次写/读/同步；② 高度不规则稀疏索引（如某些 Graph/Embedding Scatter），极易产生严重 Bank Conflict 串行化；③ 每 Block 申请过多 SMEM 导致 SM 只能驻留 1 个 Block，Occupancy 暴跌无法隐藏访存延迟，直接走 L2 Cache 反而更快。",
+      "特定 Shape 出错的系统排查路径：首先核对非 2 的幂次或非 Tile 整数倍 Tail 边界下 Shared Memory 下标是否越界踩坏相邻变量；其次检查条件语句 `if (tid < N)` 内部是否误放了 `__syncthreads()` 引发隐蔽硬件死锁或跳过写入。",
+      "工具与回归验证：立即用 `compute-sanitizer --tool memcheck / racecheck` 抓取越界与数据竞争（替代已退役的 cuda-memcheck）；并用禁用 SMEM 的朴素 Reference Kernel 与目标 Shape 做逐元素 `atol` 比对快速缩小范围。"
+    ],
+    followUp: "同一 Block 内某个条件分支如果只有部分线程满足，把 `__syncthreads()` 写在分支里一定会死锁吗？在 Volta+ 架构上表现有何不同？"
+  },
+  {
+    id: "Q-054",
+    title: "算子融合（Operator Fusion）的收益与代价边界是什么？哪些场景下强行融合反而会降低整体性能？",
+    companies: ["OPPO", "清程极智"],
+    topics: ["CUDA / 算子", "端侧 / 编译"],
+    difficulty: "Hard",
+    hint: "融合的核心是省去中间张量的 HBM 读写与 Launch Overhead，但如果把两个需要不同资源/步长或寄存器爆表的算子硬焊在一起……",
+    tldr: "连续 Memory-bound 算子、生产者-消费者及 GEMM + Epilogue 是黄金融合对象；但若融合导致寄存器/SMEM 暴涨挤垮 Occupancy、引发局部同步墙或破坏原有并行切分维度，则会适得其反。",
+    answerPoints: [
+      "黄金融合场景：① 连续多个低算术强度算子（如 Residual Add + RMSNorm / Bias + GeLU + Dropout），融合后中间张量全留在寄存器内消化，HBM 流量与 Kernel Launch 同步剧减；② GEMM + Epilogue 激活/缩放融合；③ 仅单一消费方使用的轻量前驱节点。",
+      "典型负优化反例 1（资源爆炸与寄存器溢出）：强行把大状态算子焊入一个巨大 Kernel，导致单线程寄存器冲破物理上限引发 Local Memory Spill 或使 Occupancy 跌至极低，整体反而不如拆成两个清爽小 Kernel。",
+      "典型负优化反例 2（同步墙与切分冲突）：例如前半段是纯计算（需小 Block 高并行）而后半段依赖跨行全局归约，或中间结果被图内多条分支同时高频复用（扇出 > 1）时，硬融不仅引入多余 `__syncthreads()` 等待，还可能被迫重复计算前置分支。"
+    ],
+    followUp: "如果在融合 `GEMM + RMSNorm` 时发现原本 GEMM 按 `(M, N)` 二维切块而 RMSNorm 需要整行 `N` 归约，工程上怎么处理这种并行粒度冲突？"
+  },
+  {
+    id: "Q-055",
+    title: "CUDA Stream 实现多流异步并发与传输-计算重叠（Overlap）的四个硬性前提是什么？为什么必须避开 Default Stream？",
+    companies: ["OPPO", "蔚来汽车", "腾讯"],
+    topics: ["CUDA / 算子", "C++ / 系统"],
+    difficulty: "Core",
+    hint: "回忆 Pinned Memory（锁页内存）、硬件独立 Copy/Compute Engine、无数据依赖以及 Legacy Default Stream 的全局隐式同步陷阱。",
+    tldr: "要让不同 CUDA Stream 真正并行，必须同时满足“无数据依赖 + 使用 `cudaMallocHost` 锁页内存 + 避开 Legacy Default Stream 阻塞 + 硬件具备独立 DMA Copy Engine”。",
+    answerPoints: [
+      "前提 1（Host 端必须用 Pinned Memory）：`malloc` 申请的可分页内存在做 `cudaMemcpyAsync` 时，CUDA 驱动不得不在背后同步分配临时锁页缓冲并 CPU 拷贝一遍，导致异步调用退化成阻塞！只有 `cudaMallocHost` / `pin_memory()` 才能让 DMA 直接异步拉取。",
+      "前提 2（坚决避开 Default Stream / Stream 0）：在默认 Legacy 模式下，任何投递到 Stream 0 的操作都会隐式卡住全设备所有其它非阻塞流（直到 Stream 0 前序任务完成）；多流并发务必显式创建 `cudaStreamCreateWithFlags(..., cudaStreamNonBlocking)`。",
+      "前提 3 & 4（硬件引擎隔离与逻辑无依赖）：GPU 需具备独立的 Copy Engine（DMA）和 Compute Engine（SM），且不同 Stream 间绝不可读写同一片无保护内存，跨流依赖必须用轻量的 `cudaEventRecord` + `cudaStreamWaitEvent` 精确编排（绝不要用粗暴的全局 `cudaDeviceSynchronize`）。"
+    ],
+    followUp: "在 PyTorch 中如果写了 `tensor.to('cuda', non_blocking=True)` 但源 CPU Tensor 忘了加 `.pin_memory()`，实际执行会发生什么？"
+  },
+
+  // === C++ 专项 · 字节跳动 & 百度 ===
+  {
+    id: "Q-056",
+    title: "C++ 结构体内存对齐（Alignment）的两大基本规则是什么？在 AI Infra / 推理系统结构体设计中如何防踩坑？",
+    companies: ["字节跳动", "百度"],
+    topics: ["C++ / 系统"],
+    difficulty: "Core",
+    hint: "记住“成员起始偏移 = min(自身大小, pack) 整数倍” + “总大小 = min(最大成员, pack) 整数倍”，以及按字节降序排列省空间。",
+    tldr: "结构体对齐保证 CPU/GPU 单条指令对齐访存不跨 Cache Line 拆两回；按成员大小从大到小声明能消灭内部 Padding 气泡，多线程原子计数器必须 `alignas(64)` 防伪共享。",
+    answerPoints: [
+      "两大铁律（x86-64 默认 `#pragma pack(8)`）：① 成员对齐规则：每个成员的偏移地址必须是 `min(成员大小, pack 值)` 的整数倍；② 整体补齐规则：结构体最终 `sizeof` 必须是 `min(最大基本成员对齐值, pack 值)` 的整数倍（不足在尾部补 Padding）。",
+      "零成本内存瘦身技巧：如 `{char a; double b; char c;}` 因中间填充占 24B，只需将字段重排为从大到小 `{double b; char a; char c;}` 即可瞬间压缩到 16B，在包含百万个 KV Block 元数据对象的调度器里能大幅降低 L1/L2 Cache Miss。",
+      "并发与 SIMD 对齐实战：多核调度统计指标相邻原子变量若落在同一 64B Cache Line 会引发惨烈 Cache Bouncing，必须显式加上 `alignas(64)`；传递给 GPU `float4` 加载或 SIMD 指令的结构体也需用 `alignas(16)` / `alignas(32)` 保证基址对齐。"
+    ],
+    followUp: "如果一个包含 `uint64_t`（8 字节）的结构体在 Host 与不同对齐配置的 `#pragma pack(1)` 网络序列化协议共用时，直接用强转指针读取有什么安全隐患？"
+  },
+  {
+    id: "Q-057",
+    title: "x86-64 下函数调用完整压栈（Calling Convention）流程是怎样的？C++ 指针和引用在底层实现与语义上有何区别？",
+    companies: ["字节跳动", "腾讯"],
+    topics: ["C++ / 系统"],
+    difficulty: "Core",
+    hint: "先按 System V AMD64 ABI 顺出前 6 个参数寄存器（rdi..r9）+ call 压返回地址 + rbp/rsp 栈帧，再看引用在汇编里也是指针但受编译器非空/不可重绑定约束。",
+    tldr: "x86-64 优先靠寄存器传参、多余压栈、靠 `call/ret` 配合 `rbp/rsp` 维护栈帧；引用在汇编实现层就是加了“必须初始化、永不为 null、不可改绑”语法契约的自动解引用指针。",
+    answerPoints: [
+      "x86-64 函数调用全流程（Caller → Callee）：调用方依次把前 6 个整型/指针参数装入 `rdi, rsi, rdx, rcx, r8, r9`（浮点进 `xmm0–xmm7`），超出部分从右往左压栈 → 执行 `call` 将下一条返回地址 RIP 压栈并跳转 → 被调方序言（Prologue）执行 `push rbp; mov rbp, rsp; sub rsp, N` 开辟局部变量栈帧 → 执行完毕在尾声（Epilogue）恢复 `rsp`/`rbp` 并 `ret` 弹回 RIP。",
+      "指针 vs 引用本质差异：语义上指针可为空（`nullptr`）、可随时重新指向别的对象、支持算术偏移（`p+1`）和二级指针；引用则必须在定义时绑定有效对象、终身不可改绑、无二级引用且 `sizeof(ref)` 等于目标对象大小。",
+      "性能与工程规范：汇编层大多数编译器把引用编译为受保护的指针，性能完全等价；函数入参大对象优先用 `const T&` 零拷贝传参，只读字符串优选 `std::string_view`，可选缺失语义用指针或 `std::optional`。"
+    ],
+    followUp: "什么是尾调用优化（Tail Call Optimization）？编译器满足什么条件时能把递归/末尾函数调用直接优化成 `jmp` 而不消耗新栈帧？"
+  },
+  {
+    id: "Q-058",
+    title: "Linux C/C++ 进程的虚拟内存空间如何划分？`new`/`delete` 与 `malloc`/`free` 有哪些本质区别？",
+    companies: ["百度", "字节跳动"],
+    topics: ["C++ / 系统"],
+    difficulty: "Core",
+    hint: "从低地址到高地址依次梳理 Text → Data → BSS → Heap（brk/mmap）→ 共享映射区 → Stack，再比较语言级构造/异常 vs C 库分配。",
+    tldr: "虚拟地址自下而上依次是代码段、已初始化数据段、未初始化 BSS 段、向上增长的堆、mmap 映射区以及向下增长的栈；`new` 会自动算字节并触发构造/抛出 `bad_alloc`，`malloc` 仅返回裸内存块。",
+    answerPoints: [
+      "Linux x86-64 经典五段划分：Text 代码段（只读可执行，多进程共享）→ Data 段（已初始化非零全局/静态变量）→ BSS 段（未初始化或初始化为 0 的静态变量，不占 ELF 文件体积，加载时清零映射）→ Heap 堆区（小块 `brk()`、>=128KB 大块转 `mmap()`，向高地址增长）→ mmap 动态库/匿名大页区 → Stack 栈区（从高向低增长，移动 `RSP` 纳秒级分配，默认 ~8MB 上限）。",
+      "`new` vs `malloc` 核心差异：`new` 是可重载的 C++ 运算符，自动计算类型字节、返回强类型指针、调用构造函数（`delete` 触发析构）且分配失败抛出 `std::bad_alloc`；`malloc` 只是 C 库函数，需手算大小、返回 `void*`、不调构造且失败返回 `NULL`。",
+      "为什么推荐 `make_unique` / `make_shared`：现代 C++ 遵循 RAII 原则，绝不直接裸写 `new`/`delete`（否则中间抛异常必泄漏内存），且 `make_shared` 能把对象和引用计数 Control Block 合并为单次堆分配。"
+    ],
+    followUp: "为什么大块内存分配（如 `malloc` >= 128KB 或 PyTorch 缓冲池向 OS 申请大块内存）通常用 `mmap` 而不是一直扩展 `brk` 堆顶指针？"
+  },
+  {
+    id: "Q-059",
+    title: "`std::vector` 在底层内存里是如何布局的？在堆上 `new vector` 与栈上声明局部 `vector` 有何区别？",
+    companies: ["百度", "腾讯"],
+    topics: ["C++ / 系统"],
+    difficulty: "Core",
+    hint: "拆解 24 字节的 `_start / _finish / _end_of_storage` 三指针结构，分清“对象控制头位置”和“实际元素连续堆数组位置”。",
+    tldr: "`std::vector` 控制头本质是 3 个指针（64 位占 24 字节），无论它在栈还是堆，内部元素数组永远分配在堆上的连续内存中；因此几乎永远不该 `new vector`。",
+    answerPoints: [
+      "经典三指针结构（64-bit 下 `sizeof(std::vector<T>) == 24`）：`_start` 指向首元素、`_finish` 指向末尾元素之后（`size = finish - start`）、`_end_of_storage` 指向分配空间尽头（`capacity = end - start`），借此保证 O(1) 随机访问与极高缓存命中率。",
+      "扩容与迭代器失效代价：当尾部插入触发 `size == capacity` 时，需向堆申请 1.5× 或 2× 新连续内存、移动/拷贝全部旧元素（若类型带 `noexcept` move 构造则走移动，否则退化慢速拷贝！）并释放旧块，所有旧指针与迭代器全数失效。",
+      "`vector<T> v` vs `new vector<T>`：两种写法的元素数据全部老老实实躺在堆里，唯一的差别只是 `new vector` 多此一举地把那 24 字节控制头也丢进了堆里造成两次指针跳转与泄漏风险。性能工程只需在栈或成员变量直接声明 `vector` 并用 `reserve()` + `emplace_back()`。"
+    ],
+    followUp: "为什么 GCC libstdc++ 的 `vector` 选择 2 倍扩容而 MSVC/Folly 选择 1.5 倍扩容？两者在内存复用上有何数学权衡？"
+  },
+
+  // === 学员面经 · 足下科技 & 清程极智 & 小红书 ===
+  {
+    id: "Q-060",
+    title: "从零手写推理引擎做 INT8 权重量化时，为什么“每次 Forward 实时反量化”会慢到 0.4 tok/s？如何排查并打通百倍加速？",
+    companies: ["足下科技", "百度"],
+    topics: ["推理引擎", "模型量化"],
+    difficulty: "Hard",
+    hint: "算算每生成一个 Token 都要把 28 层 × 7 个 Linear 矩阵从 INT8 转 FP32 的额外耗时，再对比缓存反量化或融合 W8A16 Kernel。",
+    tldr: "Naive 方案每生成 1 个 Token 就对全模型权重做近 200 次独立内核反量化，开销碾压 GEMM 本身；通过 FP16 持久化缓存或寄存器级融合反量化 + Tensor Core + CUDA Graph 即可打出上百倍加速。",
+    answerPoints: [
+      "实测性能瓶颈根因：初始 0.4 tok/s 时经过 `nsys` 剖析，发现每次 Forward 都触发独立 Kernel 对全量 INT8 权重做 `INT8 → FP32` 写入中间显存（如 28 层 × 7 个 Linear = 196 次反量化 Kernel/token），HBM 来回搬运与 Launch 开销远超矩阵乘自身。",
+      "阶梯式优化突破：第一步将全模型反量化改为首次 Load 时 Persistent FP16 Weight Cache 并切换 `cublasGemmEx` FP16 Tensor Core（若显存吃紧则在生产级框架用 CUTLASS/Marlin 将 INT8/INT4 Unpack 融合进 GEMM 主循环寄存器里直接消费，绝不写回中间张量），吞吐直接从 0.4 飙升至 57.5 tok/s（~143×）。",
+      "全栈协同放大（冲向 330×）：叠加 KV Cache INT8 压缩消除长序列 Decode 访存瓶颈，再用 CUDA Graph 录制单步生成静态图干掉 CPU 发射 Gap，最终推高至 132 tok/s。"
+    ],
+    followUp: "在真正生产级 W4A16 引擎（如 Marlin / AWQ Kernel）里，如何在不爆显存的前提下既保留 4-bit 存储节省又避免反量化写回 HBM？",
+    relatedNoteSlug: "quantization-fundamentals",
+    relatedNoteTitle: "大模型量化数学本质与反量化性能陷阱"
+  },
+  {
+    id: "Q-061",
+    title: "CUDA Kernel 中过多使用寄存器会导致什么后果？什么是 Register Spilling，如何诊断与修复？",
+    companies: ["足下科技", "英伟达"],
+    topics: ["CUDA / 算子", "芯片 / 硬件"],
+    difficulty: "Hard",
+    hint: "先算寄存器挤占 Occupancy，再解释超过单线程 255 物理上限时数据悄悄溢出到慢速 Local Memory（走 DRAM/L2）。",
+    tldr: "寄存器用多先压低 SM Occupancy 削弱延迟隐藏；一旦突破每线程物理上限（如 255 个）就会发生 Register Spilling，把临时变量悄悄赶去慢上百倍的片外 DRAM（Local Memory）。",
+    answerPoints: [
+      "两阶段恶化规律：轻度超标时（例如每线程从 64 涨到 128 个），单 SM 物理寄存器总数不变导致能并发驻留的 Active Warp 减半，Occupancy 暴跌；重度超标时（单线程需要超过 255 个 32-bit 寄存器，或超出 `__launch_bounds__` 预算），编译器被迫生成 Spill Load/Store 指令。",
+      "Register Spilling 为什么致命：尽管名字叫 “Local Memory”，它物理上根本不在 SM 片内，而是落在高延迟（数百周期）的全局 DRAM 上（仅受 L1/L2 轻微缓冲），性能极易断崖式下跌 10–100×。",
+      "精准诊断工具链：编译时加 `-Xptxas -v` / `--ptxas-options=-v` 紧盯输出里的 `bytes spill stores, bytes spill loads`（理想必须为 0）；并在 Nsight Compute（`ncu`）的 Memory Chart 里核查是否出现异常 `Local Memory` 流量。修复靠缩小线程私有数组/累加器规模或将只读查找数组移至 Shared/Constant Memory。"
+    ],
+    followUp: "为什么有时在 CUDA 代码里声明了一个线程私有的局部数组 `float tmp[16]`，即便总寄存器没超 255 个，编译器也可能会直接把它踢进 Local Memory？"
+  },
+  {
+    id: "Q-062",
+    title: "RMSNorm 的数学公式是什么？它在 Roofline 上属于什么算子，手写高效 CUDA Kernel 要抓住哪些要点？",
+    companies: ["足下科技", "清程极智"],
+    topics: ["CUDA / 算子"],
+    difficulty: "Core",
+    hint: "对比 LayerNorm 省掉均值中心化，计算量极低（AI ~ 3 FLOP/B）属典型 Memory-bound，靠 128-bit 向量加载与 Warp Shuffle 归约压延迟。",
+    tldr: "RMSNorm 省去均值计算仅按均方根缩放，属于重度 Memory-bound 算子（AI ≈ 3 FLOP/Byte）；写 Kernel 时每行由一个 Warp/Block 处理，靠 `float4` 向量化读取、FP32 平方和与 `__shfl_down_sync` 规约一次出结果。",
+    answerPoints: [
+      "公式与数值优势：`output_i = x_i / sqrt(mean(x²) + ε) · γ_i`。相比 LayerNorm 省掉减均值与偏置 β，归约趟数直接从两趟/多变量砍为单次求平方和（L2 范数），加速 ~15% 而精度无损（LLaMA/Qwen/DeepSeek 全系列采用）。",
+      "Roofline 定位：每个输入元素仅做 1 次平方、1 次乘加和 1 次缩放（算术强度仅约 2–4 FLOP/Byte ≪ H100 拐点 295），属于极致的 Memory-bound 算子，核心指标不是算力而是打满 HBM 带宽！",
+      "高效 CUDA 实现要点：一个 Block（或单个 Warp）包办一行 Hidden Dim（如 4096）；利用 `float4` / `__nv_bfloat162` 向量化把 `x` 一次性缓存进寄存器（避免二轮重读 HBM！），在 FP32 下完成 `__shfl_down_sync` + SMEM 跨 Warp 归约求出 `rsqrt`，再从寄存器直接乘缩放写回结果（工程上常与前置 Residual Add 融成单一 Kernel）。"
+    ],
+    followUp: "如果 Hidden Size 大到超过单个 Block 最大线程寄存器能缓存在片上的上限（如某些巨大特征维度），又该怎么在不二次读 HBM 的情况下实现？"
+  },
+  {
+    id: "Q-063",
+    title: "RoPE（旋转位置编码）的复数欧拉公式数学本质是什么？如何在 CUDA Kernel 中高效实现？",
+    companies: ["清程极智", "小红书"],
+    topics: ["系统架构", "CUDA / 算子"],
+    difficulty: "Hard",
+    hint: "用欧拉公式 `e^(iθ) = cosθ + i·sinθ` 解释向量两两配对旋转，说明内积为何天然仅依赖相对位置 `m - n`。",
+    tldr: "RoPE 将特征维度两两配对看作复平面向量，按位置 m 乘以旋转因子 `e^(imθ_k)`，利用正交旋转使 QK 内积只依赖相对偏移 `m - n`；CUDA 实现由每线程配对读取 `(x_2k, x_2k+1)` 并查共享/常量 `cos/sin` 表一拍完成。",
+    answerPoints: [
+      "复数旋转与欧拉本质：将 Query/Key 的 `head_dim` 拆成 `d/2` 对二维子空间复数，乘以单位复数 `e^(imθ_k) = cos(mθ_k) + i·sin(mθ_k)`，即 `q'_2k = q_2k·cos - q_2k+1·sin`、`q'_2k+1 = q_2k·sin + q_2k+1·cos`，其中频率 `θ_k = base^(-2k/d)` 让低维刻画近邻高频、高维负责长程低频。",
+      "为什么天然具备相对位置外推性：两个复数旋转后再求内积时，`Re[(q_m·e^(imθ)) · (k_n·e^(inθ))*] = Re[q_m·k_n* · e^(i(m-n)θ)]`，绝对位置 m 与 n 完美抵消只剩相对距离 `m - n`，这也是 NTK-aware 与 YaRN 长上下文扩展的数学根基。",
+      "CUDA Kernel 实战优化：每个线程一次加载一对相邻元素（或 `float2`/`half2` 向量读取），预计算并复用按 `pos_id` 索引的全局/常量内存 `cos_cache` 与 `sin_cache`（避免每个线程在核内反复算昂贵的三角函数 `cosf/sinf`），并可与 QK 布局重排就地融合。"
+    ],
+    followUp: "LLaMA / HuggingFace 源码里的 `rotate_half`（前一半拼后一半）和原始论文相邻两两配对 `(2k, 2k+1)` 在数学和访存性能上有区别吗？"
+  },
+  {
+    id: "Q-064",
+    title: "为什么 CUDA 没有提供简单的跨 SM（Grid 级）全局同步指令？工程上需要跨 Block 同步时有哪些实现路径？",
+    companies: ["清程极智"],
+    topics: ["CUDA / 算子", "芯片 / 硬件"],
+    difficulty: "Hard",
+    hint: "从 SM 物理容量有限、多出来的 Block 在排队等调度（死锁陷阱）说起，再对比拆多 Kernel、Atomic+`__threadfence()` 与 Cooperative Groups。",
+    tldr: "因为 GPU 物理 SM 数量有限，若已发射 Block 超过 SM 可容纳上限而强行在核内彼此死等就会永久死锁；工程上常用“拆分多 Kernel（天然全局栅栏）、全局原子计数器 + `__threadfence()` 或 Cooperative Groups”。",
+    answerPoints: [
+      "体系结构决定的死锁红线：`__syncthreads()` 之所以只能同步同一 Block，是因为一个 Block 一旦被调度上去便整块常驻在同一个 SM 上直到结束；而 Grid 中往往包含数千个 Block，受物理 SM 与资源上限约束硬件只能分批调度。如果 SM 上的 Block A 在等尚未被调度启动的 Block B 到达全局栅栏，B 永远上不了 SM，必然永久死锁。",
+      "方案 1（拆分为两个 Kernel — 最通用）：Kernel 1 各 Block 算完局部结果写入 Global Memory，Kernel 结束本身就是天然免费的零风险硬件全局同步；紧接同一 Stream 启动的 Kernel 2 读取结果做最终合并。",
+      "方案 2（Global Atomic + `__threadfence()` — 末班车模式）：每个 Block 算完先写 Global Memory，调用 `__threadfence()` 确保写入对全卡所有 SM 可见，再用 `atomicAdd(&done_cnt, 1)` 竞选——最后一个抵达（`old == gridDim.x - 1`）的“幸运 Block”接管全局最终收尾并清零计数。",
+      "方案 3（Cooperative Groups `grid.sync()`）：CC ≥ 6.0 支持用 `cudaLaunchCooperativeKernel` 启动，硬件强制校验 Grid 总 Block 数不得超过全卡物理并行驻留上限，允许调用 `this_grid().sync()`，但对 Occupancy 和灵活性约束较强。"
+    ],
+    followUp: "在方案 2“末班车模式”中，如果忘了调用 `__threadfence()` 而只写了 `atomicAdd`，在高负载下会出现什么难以复现的并发 Bug？"
+  },
+  {
+    id: "Q-065",
+    title: "跳出局部“调调 Block Size / 向量化”的零散经验，请总结一套完整的 GPU 体系结构级算子优化方法论。",
+    companies: ["清程极智", "英伟达"],
+    topics: ["CUDA / 算子", "芯片 / 硬件"],
+    difficulty: "System",
+    hint: "以“空间维度（吃满片上带宽与计算单元）× 时间维度（打满流水线隐藏一切延迟）”为主轴，用 Roofline + `ncu` 闭环验证。",
+    tldr: "先用 Roofline 判定卡在算力、HBM 带宽还是延迟；再围绕“空间维（合并/Swizzle/向量化/Occupancy）”和“时间维（ILP/双缓冲异步流水线/少同步）”逐级把硬件单元推向极限。",
+    answerPoints: [
+      "第零步：建立科学基线与瓶颈定性：绝不盲目写技巧！先计算算术强度比对 Roofline 硬件拐点，用 `nsys` 排查 CPU 发射空隙与通信同步，用 `ncu` 盯死 `Stall Reasons`（卡 Memory Throttle、Barrier 还是 Long Scoreboard 访存等待）。",
+      "空间维度（榨干每一比特带宽与计算单元）：全局侧严守 128B Coalesced 合并访问与 `float4` 向量化；片上侧通过三级 Tiling 最大化数据复用并用 XOR Swizzle 清零 Bank Conflict；算力侧按硬件 Tensor Core / Warp Size 对齐分块并守住寄存器红线避免 Spilling。",
+      "时间维度（全周期软件流水与零等待）：依靠适当 Occupancy 做 Warp 间 TLP 切换掩盖延迟，叠加循环展开与多累加器做单线程 ILP；最核心用 Double/Multi-Stage Buffering + `cp.async`/TMA 构建“DMA 搬运与 MMA 计算彻底重叠”的硬件流水线，并用 Warp Shuffle 剥离冗余 Block 同步。"
+    ],
+    followUp: "为什么说“在不了解 GPU 微架构存储与执行流水的情况下死磕算子优化，很容易南辕北辙”？请举一个真实反向优化案例。"
+  },
+  {
+    id: "Q-066",
+    title: "C++ 推理引擎日常工程优化 Checklist：从内存池、`shared_ptr` 开销、`std::string` SSO 到构造安全有哪些高频要点？",
+    companies: ["小红书", "腾讯"],
+    topics: ["C++ / 系统", "推理引擎"],
+    difficulty: "Core",
+    hint: "串讲 `CachingAllocator` 替代 `cudaMalloc`、`shared_ptr` 原子计数与伪共享、`std::string` SSO / `string_view` 以及 `explicit` 与 `emplace_back`。",
+    tldr: "高频热点路径杜绝同步 `cudaMalloc`（改池化）、慎用 `shared_ptr` 拷贝（防原子计数与 Cache Line 竞争）、利用 SSO/`string_view` 消灭字符串堆拷贝，并严格遵守 `explicit`/`reserve`/`emplace_back` 习惯。",
+    answerPoints: [
+      "显存/内存池化复用（最立竿见影）：单次 `cudaMalloc` / `cudaFree` 往往触发驱动阻塞与隐式同步耗时高达 ~0.5ms；工程中必须仿照 PyTorch `CachingAllocator` 维护 LRU + 块分裂合并空闲池，热路径做到 O(1) 纳秒分配。",
+      "智能指针隐形开销治理：`shared_ptr` 每次按值传参拷贝都要触发 `atomic_fetch_add`（约 20 cycles，慢于普通整数 10×），并发下多个线程修改同一控制块还会触发惨烈 Cache Line Bouncing；调度层首选 `const shared_ptr<T>&` 或独享 `unique_ptr`。",
+      "字符串与 STL 零拷贝准则：理解 `std::string` 的 SSO（GCC ≤ 15B / Clang ≤ 22B 直接存栈上内联 buffer，避免堆分配，且 C++11 已禁止多线程有竞态的 COW），只读入参优选 C++17 `std::string_view`；单参数构造一律加 `explicit` 阻断意外隐式转换，已知长度先 `reserve()` 并优先 `emplace_back` 原地构造。"
+    ],
+    followUp: "为什么 `std::string_view` 在函数返回局部变量或者所指 `std::string` 发生扩容重分配时会引发悬垂指针崩溃？"
   }
 ];
 
@@ -640,6 +1183,87 @@ export const INTERVIEW_SESSIONS: InterviewSession[] = [
     category: "高频冲刺",
     summary: "精选冲刺高频原题：Bank Conflict XOR Swizzle、SGEMM 双缓冲、cp.async/TMA、国产 GPU 适配与 Roofline。",
     questionIds: ["Q-026", "Q-027", "Q-028", "Q-029", "Q-030", "Q-031", "Q-032"]
+  },
+  {
+    id: "nvidia-campus",
+    company: "英伟达",
+    role: "AI Infra 校招",
+    round: "完整真题",
+    category: "芯片厂",
+    summary: "硬核 GPU 体系结构专场：SIMT 执行模型、Occupancy 与寄存器权衡、L1/L2 缓存、ILP、GEMM 8×8 分块及前缀和。",
+    questionIds: ["Q-033", "Q-034", "Q-035", "Q-036", "Q-037", "Q-038", "Q-026"]
+  },
+  {
+    id: "cambricon-intern",
+    company: "寒武纪",
+    role: "AI Infra 实习",
+    round: "算子与量化面",
+    category: "芯片厂",
+    summary: "聚焦 W8A8 vs W4A16 量化流程与吞吐瓶颈、激活/权重 Outlier 治理，以及访存/算力/调度三层算子优化方法。",
+    questionIds: ["Q-039", "Q-040", "Q-041", "Q-037"]
+  },
+  {
+    id: "ideal-cloud-intern-1",
+    company: "理想汽车",
+    role: "云 AI Infra 实习",
+    round: "一面真题",
+    category: "智驾车企",
+    summary: "覆盖深度学习归一化与梯度稳定原理、CUDA 算子底层优化，以及 CPU / GPU / NPU 异构硬件设计哲学对比。",
+    questionIds: ["Q-043", "Q-041", "Q-042"]
+  },
+  {
+    id: "nio-intern-123",
+    company: "蔚来汽车",
+    role: "AI Infra 实习",
+    round: "一二三面汇总",
+    category: "智驾车企",
+    summary: "深挖 TensorRT vs OpenVINO 部署、TVM 图优化与 TIR 调度、Linux 多进程 IPC 与 C++ 智能指针工程实战。",
+    questionIds: ["Q-044", "Q-045", "Q-046", "Q-047"]
+  },
+  {
+    id: "xiaomi-intern-12",
+    company: "小米",
+    role: "AI Infra 实习",
+    round: "一二面真题",
+    category: "手机硬件",
+    summary: "贯穿 FlashAttention Tiling、Ring vs Tree AllReduce、Transformer 算子构成、Double Buffer 与 C++/Python 底层内存模型。",
+    questionIds: ["Q-048", "Q-049", "Q-050", "Q-017", "Q-023", "Q-028", "Q-035", "Q-047", "Q-051"]
+  },
+  {
+    id: "oppo-intern-2",
+    company: "OPPO",
+    role: "AI Infra 实习",
+    round: "二面真题",
+    category: "手机硬件",
+    summary: "聚焦 NHWC vs NCHW 布局、Shared Memory 关闭决策与越界排查、算子融合边界、CUDA Stream 异步并发及 TVM。",
+    questionIds: ["Q-052", "Q-053", "Q-054", "Q-055", "Q-045"]
+  },
+  {
+    id: "bytedance-cpp-1",
+    company: "字节跳动",
+    role: "C++ 基础专项",
+    round: "一面真题",
+    category: "C++ 专项",
+    summary: "AI Infra 必过关 C++ 底层内功：vtable 虚表机制、结构体对齐规则、x86-64 函数压栈、进程内存区与 vector 布局。",
+    questionIds: ["Q-003", "Q-056", "Q-057", "Q-058", "Q-059"]
+  },
+  {
+    id: "zuxia-hpc-intern",
+    company: "足下科技",
+    role: "HPC / AI 芯片实习",
+    round: "一二面实战面经",
+    category: "学员面经",
+    summary: "真实项目深挖：INT8 反量化 143× 加速排查、Register Spilling、RMSNorm Roofline、国产卡适配及 nsys/ncu 调优。",
+    questionIds: ["Q-060", "Q-061", "Q-062", "Q-026", "Q-027", "Q-029", "Q-032", "Q-048"]
+  },
+  {
+    id: "qingcheng-kernel-2",
+    company: "清程极智",
+    role: "Triton 算子与国产卡适配",
+    round: "二面深度面经",
+    category: "学员面经",
+    summary: "架构师深度技术拷问：RoPE 复数旋转 CUDA 实现、算子融合同步、跨 SM 全局同步方案与时空维 GPU 优化框架。",
+    questionIds: ["Q-063", "Q-054", "Q-064", "Q-065", "Q-066", "Q-022"]
   }
 ];
 
