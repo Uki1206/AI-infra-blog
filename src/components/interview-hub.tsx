@@ -13,8 +13,8 @@ import {
   Dices,
   Eye,
   EyeOff,
+  Layers,
   Lightbulb,
-  PackageOpen,
   Pause,
   Play,
   RotateCcw,
@@ -23,12 +23,14 @@ import {
   Tag,
   Timer,
   X,
+  Zap,
 } from "lucide-react";
 import type {
   InterviewQuestion,
   InterviewSession,
 } from "../../content/interviews";
-import { InterviewGachaModal } from "@/components/interview-gacha-modal";
+import { MiniFoilPack } from "@/components/gacha-pack-art";
+import { InterviewGachaModal, type PackMode } from "@/components/interview-gacha-modal";
 import { SpotlightCard } from "@/components/spotlight-card";
 import { cn } from "@/lib/utils";
 
@@ -36,6 +38,7 @@ export type MasteryState = "unseen" | "review" | "mastered";
 type ViewMode = "by-topic" | "by-company";
 
 const STORAGE_KEY = "infra-interview-mastery-v1";
+const GACHA_PULLS_KEY = "infra-gacha-pulls-v1";
 const emptySubscribe = () => () => {};
 
 interface InterviewHubProps {
@@ -292,6 +295,22 @@ export function InterviewHub({
   const [secondsLeft, setSecondsLeft] = useState(60);
   const [timerRunning, setTimerRunning] = useState(false);
   const [gachaOpen, setGachaOpen] = useState(false);
+  const [gachaPackMode, setGachaPackMode] = useState<PackMode>("single");
+  const [pullCount, setPullCount] = useState<number>(() => {
+    if (typeof window === "undefined") return 0;
+    try {
+      const saved = localStorage.getItem(GACHA_PULLS_KEY);
+      const parsed = saved ? Number.parseInt(saved, 10) : 0;
+      return Number.isFinite(parsed) && parsed >= 0 ? parsed : 0;
+    } catch {
+      return 0;
+    }
+  });
+
+  const openGachaMode = useCallback((mode: PackMode) => {
+    setGachaPackMode(mode);
+    setGachaOpen(true);
+  }, []);
 
   const handleJumpToSession = useCallback((sessionId: string) => {
     setGachaOpen(false);
@@ -310,10 +329,11 @@ export function InterviewHub({
     if (!isClient) return;
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(masteryMap));
+      localStorage.setItem(GACHA_PULLS_KEY, String(pullCount));
     } catch {
       // Ignore storage quota errors
     }
-  }, [isClient, masteryMap]);
+  }, [isClient, masteryMap, pullCount]);
 
   useEffect(() => {
     if (!timerRunning) return;
@@ -439,59 +459,126 @@ export function InterviewHub({
 
   return (
     <div className="space-y-8">
-      {/* 1. Mastery Telemetry & Mock Interview Bar */}
-      <SpotlightCard tiltStrength={2.5}>
-        <div className="p-5 sm:p-6 flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
-          <div className="space-y-2.5 flex-1">
-            <div className="flex flex-wrap items-center gap-4 font-mono text-xs">
-              <span className="text-ink font-semibold tabular-nums">
-                总题库 {stats.total} 题 · {sessions.length} 场完整真题
-              </span>
-              <span className="inline-flex items-center gap-1 text-telemetry tabular-nums">
-                <CheckCircle2 className="h-3.5 w-3.5" />
-                已掌握 {isClient ? stats.mastered : 0}/{stats.total} ({isClient ? stats.pct : 0}%)
-              </span>
-              <span className="text-accent tabular-nums">需二刷 {isClient ? stats.review : 0} 题</span>
+      {/* 1. Split Bento Stage: Mastery Telemetry (Left) + Creative Blind-Box Gacha Portal (Right) */}
+      <div className="grid gap-5 lg:grid-cols-12">
+        <SpotlightCard className="lg:col-span-7" tiltStrength={2.5}>
+          <div className="flex h-full flex-col justify-between gap-5 p-5 sm:p-6">
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center gap-3.5 font-mono text-xs">
+                <span className="text-ink font-semibold tabular-nums">
+                  总题库 {stats.total} 题 · {sessions.length} 场完整真题
+                </span>
+                <span className="inline-flex items-center gap-1 text-telemetry tabular-nums">
+                  <CheckCircle2 className="h-3.5 w-3.5" />
+                  已掌握 {isClient ? stats.mastered : 0}/{stats.total} ({isClient ? stats.pct : 0}%)
+                </span>
+                <span className="text-accent tabular-nums">需二刷 {isClient ? stats.review : 0} 题</span>
+              </div>
+
+              <div className="h-2.5 w-full overflow-hidden rounded-full bg-recessed border border-hairline">
+                <div
+                  className="h-full rounded-full bg-gradient-to-r from-accent to-telemetry transition-all duration-300"
+                  style={{ width: `${isClient ? stats.pct : 0}%` }}
+                />
+              </div>
+
+              <p className="text-xs leading-relaxed text-ink-secondary">
+                覆盖芯片厂、互联网大厂、AI 独角兽、智驾车企、硬件大厂与国企研究院真实面试。点击题卡片可先看一句提示再揭晓详答。
+              </p>
             </div>
 
-            <div className="h-2 w-full max-w-md overflow-hidden rounded-full bg-recessed border border-hairline">
-              <div
-                className="h-full rounded-full bg-gradient-to-r from-accent to-telemetry transition-all duration-300"
-                style={{ width: `${isClient ? stats.pct : 0}%` }}
-              />
+            <div className="flex flex-wrap items-center gap-2.5 border-t border-hairline pt-4">
+              <button
+                type="button"
+                onClick={openMockModal}
+                className="inline-flex items-center gap-2 rounded-xl bg-ink px-4 py-2 font-mono text-xs font-medium text-page transition-opacity hover:opacity-90 cursor-pointer"
+              >
+                <Dices className="h-4 w-4 text-accent" />
+                随机抽题 · 60s 模拟面试
+              </button>
+
+              <button
+                type="button"
+                onClick={collapseAllAnswers}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-hairline-strong bg-recessed/70 px-3.5 py-2 font-mono text-xs text-ink-secondary hover:text-ink transition-colors cursor-pointer"
+              >
+                <EyeOff className="h-3.5 w-3.5" />
+                全部收起答案
+              </button>
             </div>
           </div>
+        </SpotlightCard>
 
-          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-            <button
-              type="button"
-              onClick={() => setGachaOpen(true)}
-              className="inline-flex items-center gap-2 rounded-xl border border-telemetry/45 bg-telemetry-soft px-4 py-2 font-mono text-xs font-semibold text-telemetry transition-all hover:bg-telemetry hover:text-page cursor-pointer"
-            >
-              <PackageOpen className="h-4 w-4" />
-              盲盒撕卡抽题
-            </button>
+        {/* Creative Blind-Box Gacha Machine Portal (5 cols) */}
+        <SpotlightCard className="lg:col-span-5" tiltStrength={5}>
+          <div className="relative flex h-full flex-col justify-between gap-4 overflow-hidden p-5 sm:p-6">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className="inline-flex items-center gap-1 rounded-md border border-accent/40 bg-accent-soft px-2 py-0.5 font-mono text-[10px] font-semibold text-accent">
+                    <Sparkles className="h-3 w-3" />
+                    GACHA LAB
+                  </span>
+                  <span className="rounded-md border border-telemetry/35 bg-telemetry-soft px-2 py-0.5 font-mono text-[10px] font-semibold text-telemetry tabular-nums">
+                    已拆 {isClient ? pullCount : 0} 包
+                  </span>
+                </div>
+                <h2 className="mt-2 font-serif text-2xl tracking-tight text-ink">
+                  AI Infra 盲盒卡包机
+                </h2>
+                <p className="mt-1 text-xs leading-relaxed text-ink-secondary">
+                  5 款限定箔袋皮肤，按住锯齿封口撕开抽卡。
+                </p>
+              </div>
+            </div>
 
-            <button
-              type="button"
-              onClick={openMockModal}
-              className="inline-flex items-center gap-2 rounded-xl bg-ink px-4 py-2 font-mono text-xs font-medium text-page transition-opacity hover:opacity-90 cursor-pointer"
+            {/* Interactive 3-Pack Fanned Showcase */}
+            <div
+              onClick={() => openGachaMode("single")}
+              role="button"
+              tabIndex={0}
+              aria-label="点击卡包进入盲盒抽卡机"
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  openGachaMode("single");
+                }
+              }}
+              className="group/fan relative mx-auto my-1 flex h-[152px] w-full max-w-[260px] items-center justify-center cursor-pointer"
             >
-              <Dices className="h-4 w-4 text-accent" />
-              随机抽题 · 60s 模拟面试
-            </button>
+              <div className="transition-transform duration-300 ease-out motion-reduce:transition-none -translate-x-10 -rotate-12 group-hover/fan:-translate-x-14 group-hover/fan:-translate-y-1 group-hover/fan:-rotate-16">
+                <MiniFoilPack skinId="obsidian" label="算子内核" tag="S01" />
+              </div>
+              <div className="z-10 transition-transform duration-300 ease-out motion-reduce:transition-none group-hover/fan:-translate-y-2.5 group-hover/fan:scale-[1.04]">
+                <MiniFoilPack skinId="copper" label="盲盒单卡" tag="S02" />
+              </div>
+              <div className="transition-transform duration-300 ease-out motion-reduce:transition-none translate-x-10 rotate-12 group-hover/fan:translate-x-14 group-hover/fan:-translate-y-1 group-hover/fan:rotate-16">
+                <MiniFoilPack skinId="prism" label="全息套卡" tag="S03" />
+              </div>
+            </div>
 
-            <button
-              type="button"
-              onClick={collapseAllAnswers}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-hairline-strong bg-recessed/70 px-3.5 py-2 font-mono text-xs text-ink-secondary hover:text-ink transition-colors cursor-pointer"
-            >
-              <EyeOff className="h-3.5 w-3.5" />
-              全部收起答案
-            </button>
+            {/* Direct Launch Buttons */}
+            <div className="grid grid-cols-2 gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={() => openGachaMode("single")}
+                className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-ink px-3 py-2 font-mono text-xs font-semibold text-page transition-opacity hover:opacity-90 cursor-pointer"
+              >
+                <Zap className="h-3.5 w-3.5 text-accent" />
+                撕单题盲盒
+              </button>
+              <button
+                type="button"
+                onClick={() => openGachaMode("session")}
+                className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-telemetry/45 bg-telemetry-soft px-3 py-2 font-mono text-xs font-semibold text-telemetry transition-colors hover:bg-telemetry hover:text-page cursor-pointer"
+              >
+                <Layers className="h-3.5 w-3.5" />
+                撕整场真题包
+              </button>
+            </div>
           </div>
-        </div>
-      </SpotlightCard>
+        </SpotlightCard>
+      </div>
 
       {/* 2. Mode Switcher + Search + Filters */}
       <div className="space-y-4 rounded-2xl border border-hairline bg-surface p-4 sm:p-5">
@@ -890,7 +977,10 @@ export function InterviewHub({
       {/* 5. Interactive Blind-Box Pack Rip Gacha Modal */}
       <InterviewGachaModal
         open={gachaOpen}
+        packMode={gachaPackMode}
+        onPackModeChange={setGachaPackMode}
         onClose={() => setGachaOpen(false)}
+        onPackOpened={() => setPullCount((c) => c + 1)}
         questions={questions}
         sessions={sessions}
         getMastery={getMastery}

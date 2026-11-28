@@ -23,16 +23,25 @@ import {
   Zap,
 } from "lucide-react";
 import type { InterviewQuestion, InterviewSession } from "../../content/interviews";
+import {
+  getPackSkin,
+  PACK_SKINS,
+  PackEmblemSvg,
+  type PackSkinId,
+} from "@/components/gacha-pack-art";
 import { MasterySelector, type MasteryState } from "@/components/interview-hub";
 import { cn } from "@/lib/utils";
 
-type PackMode = "single" | "session";
+export type PackMode = "single" | "session";
 type PackStage = "sealed" | "burst" | "revealed";
 type RarityTier = "Core" | "Hard" | "System" | "Session";
 
 interface InterviewGachaModalProps {
   open: boolean;
+  packMode: PackMode;
+  onPackModeChange: (next: PackMode) => void;
   onClose: () => void;
+  onPackOpened?: () => void;
   questions: InterviewQuestion[];
   sessions: InterviewSession[];
   getMastery: (id: string) => MasteryState;
@@ -45,7 +54,6 @@ const RARITY_STYLES: Record<
   RarityTier,
   {
     badge: string;
-    label: string;
     slitGradient: string;
     borderGlow: string;
     pillClass: string;
@@ -53,28 +61,24 @@ const RARITY_STYLES: Record<
 > = {
   Core: {
     badge: "SR · 核心必考",
-    label: "Telemetry Cyan",
     slitGradient: "from-sky-400 via-cyan-300 to-teal-300",
     borderGlow: "border-telemetry/50 shadow-[0_0_40px_-10px_rgba(56,189,248,0.45)]",
     pillClass: "border-telemetry/45 bg-telemetry-soft text-telemetry",
   },
   Hard: {
     badge: "SSR · 硬核深挖",
-    label: "Copper Amber",
     slitGradient: "from-amber-300 via-orange-400 to-rose-400",
     borderGlow: "border-accent/55 shadow-[0_0_42px_-10px_rgba(255,122,77,0.48)]",
     pillClass: "border-accent/45 bg-accent-soft text-accent",
   },
   System: {
     badge: "UR · 架构终面",
-    label: "Iridescent Prism",
     slitGradient: "from-fuchsia-400 via-sky-300 to-amber-300",
     borderGlow: "border-fuchsia-400/50 shadow-[0_0_46px_-10px_rgba(192,132,252,0.48)]",
     pillClass: "border-fuchsia-400/45 bg-fuchsia-500/12 text-fuchsia-400",
   },
   Session: {
     badge: "FULL ROUND · 整场套卡",
-    label: "Complete Session Pack",
     slitGradient: "from-amber-300 via-fuchsia-400 to-cyan-300",
     borderGlow: "border-telemetry/50 shadow-[0_0_48px_-10px_rgba(56,189,248,0.42)]",
     pillClass: "border-telemetry/45 bg-telemetry-soft text-telemetry",
@@ -138,7 +142,6 @@ function playRipSnap(ctxRef: React.MutableRefObject<AudioContext | null>, tier: 
 
     const now = ctx.currentTime;
 
-    // 1. Crisp foil snap noise
     const snapDur = 0.11;
     const buffer = ctx.createBuffer(1, Math.floor(ctx.sampleRate * snapDur), ctx.sampleRate);
     const data = buffer.getChannelData(0);
@@ -158,7 +161,6 @@ function playRipSnap(ctxRef: React.MutableRefObject<AudioContext | null>, tier: 
     nGain.connect(ctx.destination);
     noise.start(now);
 
-    // 2. Rarity-tuned shimmer chime
     const notes =
       tier === "Core"
         ? [523.25, 659.25]
@@ -187,7 +189,10 @@ function playRipSnap(ctxRef: React.MutableRefObject<AudioContext | null>, tier: 
 
 export function InterviewGachaModal({
   open,
+  packMode,
+  onPackModeChange,
   onClose,
+  onPackOpened,
   questions,
   sessions,
   getMastery,
@@ -198,6 +203,7 @@ export function InterviewGachaModal({
   const titleId = useId();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const trackRef = useRef<HTMLDivElement>(null);
+  const sealedPackRef = useRef<HTMLDivElement>(null);
   const cardRef = useRef<HTMLDivElement>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
   const burstTimerRef = useRef<number | null>(null);
@@ -207,7 +213,7 @@ export function InterviewGachaModal({
   const dragWidthRef = useRef(240);
   const prefersReducedMotion = useReducedMotion();
 
-  const [packMode, setPackMode] = useState<PackMode>("single");
+  const [skinId, setSkinId] = useState<PackSkinId>("obsidian");
   const [stage, setStage] = useState<PackStage>("sealed");
   const [tearProgress, setTearProgress] = useState(0);
   const [isDragging, setIsDragging] = useState(false);
@@ -217,12 +223,15 @@ export function InterviewGachaModal({
   const [sessionCardIdx, setSessionCardIdx] = useState(0);
   const [hintOpen, setHintOpen] = useState(false);
   const [answerRevealed, setAnswerRevealed] = useState(false);
+  const [packTilt, setPackTilt] = useState({ rx: 0, ry: 0 });
   const [tilt, setTilt] = useState({ rx: 0, ry: 0 });
 
   const questionMap = useMemo(
     () => new Map(questions.map((q) => [q.id, q])),
     [questions]
   );
+
+  const skin = getPackSkin(skinId);
 
   const drawSingleQuestion = useCallback(
     (excludeId?: string): InterviewQuestion | null => {
@@ -248,7 +257,7 @@ export function InterviewGachaModal({
   );
 
   const prepareSealedPack = useCallback(
-    (mode: PackMode) => {
+    (mode: PackMode, cycleSkin = false) => {
       if (burstTimerRef.current) {
         window.clearTimeout(burstTimerRef.current);
         burstTimerRef.current = null;
@@ -261,7 +270,14 @@ export function InterviewGachaModal({
       setHintOpen(false);
       setAnswerRevealed(false);
       setSessionCardIdx(0);
+      setPackTilt({ rx: 0, ry: 0 });
       setTilt({ rx: 0, ry: 0 });
+      if (cycleSkin) {
+        setSkinId((prev) => {
+          const idx = PACK_SKINS.findIndex((s) => s.id === prev);
+          return PACK_SKINS[(idx + 1) % PACK_SKINS.length]?.id ?? "obsidian";
+        });
+      }
       if (mode === "single") {
         setDrawnQuestion((prev) => drawSingleQuestion(prev?.id));
       } else {
@@ -271,7 +287,6 @@ export function InterviewGachaModal({
     [drawSessionPack, drawSingleQuestion]
   );
 
-  // Sync <dialog> showModal() / close() with open prop without synchronous state writes
   useEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog) return;
@@ -284,7 +299,6 @@ export function InterviewGachaModal({
     }
   }, [open]);
 
-  // Native cancel / close & bounding-rect light-dismiss fallback (dragging past edge will not dismiss)
   useEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog) return;
@@ -313,7 +327,7 @@ export function InterviewGachaModal({
         window.clearTimeout(burstTimerRef.current);
         burstTimerRef.current = null;
       }
-      prepareSealedPack(packMode);
+      prepareSealedPack(packMode, true);
       onClose();
     };
 
@@ -335,7 +349,6 @@ export function InterviewGachaModal({
     };
   }, []);
 
-  // Ensure initial pack exists lazily when opened
   const activeQuestion =
     packMode === "single"
       ? (drawnQuestion ?? questions[0] ?? null)
@@ -349,9 +362,7 @@ export function InterviewGachaModal({
   const activeSession = packMode === "session" ? (drawnSession ?? sessions[0] ?? null) : null;
 
   const currentRarity: RarityTier =
-    packMode === "session"
-      ? "Session"
-      : (activeQuestion?.difficulty ?? "Core");
+    packMode === "session" ? "Session" : (activeQuestion?.difficulty ?? "Core");
 
   const rarityStyle = RARITY_STYLES[currentRarity];
 
@@ -361,13 +372,14 @@ export function InterviewGachaModal({
     setIsDragging(false);
     setTearProgress(1);
 
-    // Ensure randomized pick is locked on rip if opened freshly
     if (packMode === "single" && !drawnQuestion) {
       setDrawnQuestion(drawSingleQuestion());
     }
     if (packMode === "session" && !drawnSession) {
       setDrawnSession(drawSessionPack());
     }
+
+    onPackOpened?.();
 
     if (soundEnabled) {
       playRipSnap(audioCtxRef, currentRarity);
@@ -389,6 +401,7 @@ export function InterviewGachaModal({
     drawSingleQuestion,
     drawnQuestion,
     drawnSession,
+    onPackOpened,
     packMode,
     prefersReducedMotion,
     soundEnabled,
@@ -433,6 +446,14 @@ export function InterviewGachaModal({
     }
   };
 
+  const handlePackMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (prefersReducedMotion || isDragging || !sealedPackRef.current) return;
+    const rect = sealedPackRef.current.getBoundingClientRect();
+    const ry = ((e.clientX - rect.left) / rect.width - 0.5) * 9;
+    const rx = (0.5 - (e.clientY - rect.top) / rect.height) * 7;
+    setPackTilt({ rx, ry });
+  };
+
   const handleCardMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
     if (prefersReducedMotion || !cardRef.current) return;
     const rect = cardRef.current.getBoundingClientRect();
@@ -445,11 +466,9 @@ export function InterviewGachaModal({
     setTilt({ rx, ry });
   };
 
-  const resetCardTilt = () => setTilt({ rx: 0, ry: 0 });
-
   const handleModeChange = (mode: PackMode) => {
-    setPackMode(mode);
-    prepareSealedPack(mode);
+    onPackModeChange(mode);
+    prepareSealedPack(mode, false);
   };
 
   const requestClose = () => {
@@ -477,7 +496,7 @@ export function InterviewGachaModal({
                 AI Infra 盲盒抽卡机
               </h1>
               <p className="font-mono text-[10px] text-ink-muted">
-                拖动锯齿封口撕开卡包 · 支持全息 3D 翻卡
+                拖动锯齿封口撕开卡包 · 支持 5 款限定箔袋皮肤与全息 3D 翻卡
               </p>
             </div>
           </div>
@@ -533,17 +552,21 @@ export function InterviewGachaModal({
         </div>
 
         {/* Interactive Stage Canvas */}
-        <div className="flex-1 min-h-0 overflow-y-auto px-5 py-6 sm:px-7">
+        <div className="flex-1 min-h-0 overflow-y-auto px-5 py-5 sm:px-7">
           {stage !== "revealed" ? (
-            <div className="flex flex-col items-center justify-center py-3 space-y-5">
-              {/* Booster Pack Wrapper with Burst Animation */}
+            <div className="flex flex-col items-center justify-center py-2 space-y-4">
+              {/* Booster Pack Wrapper with Burst Animation & Subtle Sealed Tilt */}
               <motion.div
+                ref={sealedPackRef}
+                onMouseMove={handlePackMouseMove}
+                onMouseLeave={() => setPackTilt({ rx: 0, ry: 0 })}
                 animate={
                   stage === "burst"
                     ? { scale: 1.04, y: 26, opacity: 0 }
                     : { scale: 1, y: 0, opacity: 1 }
                 }
                 transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
+                style={{ perspective: 960 }}
                 className="relative select-none"
               >
                 {/* Rarity Glow Light Bloom emitted during tear */}
@@ -558,7 +581,15 @@ export function InterviewGachaModal({
                   }}
                 />
 
-                <div className="relative w-[272px] sm:w-[304px]">
+                <div
+                  style={{
+                    transform: prefersReducedMotion
+                      ? undefined
+                      : `rotateX(${packTilt.rx}deg) rotateY(${packTilt.ry}deg)`,
+                    transition: "transform 0.18s ease-out",
+                  }}
+                  className="relative w-[282px] sm:w-[316px]"
+                >
                   {/* Detachable Top Crimped Tear Strip */}
                   <motion.div
                     animate={
@@ -576,136 +607,284 @@ export function InterviewGachaModal({
                         ? { duration: 0 }
                         : { type: "spring", stiffness: 320, damping: 24 }
                     }
-                    className="relative z-20 rounded-t-xl border border-white/15 bg-gradient-to-b from-[#232a3c] to-[#161b28] px-4 py-2.5 text-white shadow-md"
+                    className={cn(
+                      "relative z-20 overflow-hidden rounded-t-xl border bg-gradient-to-b shadow-md",
+                      skin.stripClass
+                    )}
                   >
-                    {/* Serrated Foil Top Edge */}
+                    {/* Fine Vertical Metallic Heat-Seal Crimp Band */}
                     <div
-                      aria-hidden="true"
-                      className="absolute inset-x-0 -top-1.5 h-2 opacity-80"
-                      style={{
-                        backgroundImage:
-                          "radial-gradient(circle at 4px 0, transparent 3px, #232a3c 3.5px)",
-                        backgroundSize: "8px 8px",
-                      }}
+                      className={cn(
+                        "h-3 w-full border-b",
+                        skin.isLight ? "border-black/10" : "border-white/10",
+                        skin.crimpClass
+                      )}
                     />
-                    <div className="flex items-center justify-between font-mono text-[10px] tracking-widest text-slate-300">
-                      <span>TEAR HERE · 沿虚线撕开</span>
-                      <span className="text-sky-300">
+                    <div className="flex items-center justify-between px-4 py-2 font-mono text-[10px] tracking-widest">
+                      <span className={skin.isLight ? "text-[#5a554e]" : "text-slate-300"}>
+                        {skin.seriesCode}
+                      </span>
+                      <span
+                        className={cn(
+                          "font-semibold",
+                          skin.isLight ? "text-[#c24d27]" : "text-sky-300"
+                        )}
+                      >
                         {packMode === "single" ? "1 CARD" : "FULL PACK"}
                       </span>
                     </div>
                   </motion.div>
 
-                  {/* Perforated Tear Track + Glowing Slit */}
-                  <div
-                    ref={trackRef}
-                    onPointerDown={handleTrackPointerDown}
-                    onPointerMove={handleTrackPointerMove}
-                    onPointerUp={handleTrackPointerUp}
-                    onPointerCancel={handleTrackPointerUp}
-                    role="slider"
-                    tabIndex={0}
-                    aria-label="向右拖动撕开盲盒包装袋，或按回车键直接撕开"
-                    aria-valuemin={0}
-                    aria-valuemax={100}
-                    aria-valuenow={Math.round(tearProgress * 100)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter" || e.key === " ") {
-                        e.preventDefault();
-                        triggerRip();
-                      }
-                    }}
-                    className="relative z-30 -my-1 flex h-10 touch-none items-center justify-between overflow-hidden border-x border-white/15 bg-[#0c0f17] px-2 cursor-grab active:cursor-grabbing"
-                  >
-                    {/* Glowing inner cut slit */}
+                  {/* Perforated Tear Track + Left/Right V-Notch Tear Cutouts */}
+                  <div className="relative z-30 -my-0.5">
+                    {/* Left & Right V-Notches */}
                     <div
                       aria-hidden="true"
-                      className={cn(
-                        "absolute inset-y-2 left-0 bg-gradient-to-r opacity-90 blur-[1px]",
-                        rarityStyle.slitGradient
-                      )}
-                      style={{ width: `${Math.max(4, tearProgress * 100)}%` }}
+                      className="pointer-events-none absolute -left-1.5 top-1/2 z-40 h-3 w-3 -translate-y-1/2 rotate-45 bg-surface border-r border-t border-hairline-strong"
                     />
-                    {/* Ambient sweep */}
                     <div
                       aria-hidden="true"
-                      className="gacha-seam-pulse pointer-events-none absolute inset-y-0 left-0 w-24 bg-gradient-to-r from-transparent via-white/25 to-transparent"
-                    />
-                    {/* Dotted perforation line */}
-                    <div
-                      aria-hidden="true"
-                      className="pointer-events-none absolute inset-x-3 top-1/2 -translate-y-1/2 border-t-2 border-dashed border-white/35"
+                      className="pointer-events-none absolute -right-1.5 top-1/2 z-40 h-3 w-3 -translate-y-1/2 -rotate-45 bg-surface border-l border-b border-hairline-strong"
                     />
 
-                    {/* Draggable Scissor / Zipper Handle */}
                     <div
-                      className="relative z-10 inline-flex items-center gap-1 rounded-full border border-white/30 bg-white/95 px-2.5 py-1 font-mono text-[10px] font-bold text-slate-900 shadow-lg transition-transform"
-                      style={{
-                        transform: `translateX(${tearProgress * 170}px)`,
+                      ref={trackRef}
+                      onPointerDown={handleTrackPointerDown}
+                      onPointerMove={handleTrackPointerMove}
+                      onPointerUp={handleTrackPointerUp}
+                      onPointerCancel={handleTrackPointerUp}
+                      role="slider"
+                      tabIndex={0}
+                      aria-label="向右拖动撕开盲盒包装袋，或按回车键直接撕开"
+                      aria-valuemin={0}
+                      aria-valuemax={100}
+                      aria-valuenow={Math.round(tearProgress * 100)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          triggerRip();
+                        }
                       }}
+                      className={cn(
+                        "relative flex h-10 touch-none items-center justify-between overflow-hidden border-x px-2.5 cursor-grab active:cursor-grabbing",
+                        skin.isLight
+                          ? "border-black/15 bg-[#231f1b]"
+                          : "border-white/15 bg-[#090b11]"
+                      )}
                     >
-                      <Scissors className="h-3 w-3 text-accent" />
-                      <span>{tearProgress > 0.15 ? `${Math.round(tearProgress * 100)}%` : "向右撕开"}</span>
-                      <ChevronsRight className="h-3 w-3 text-slate-500" />
+                      {/* Glowing inner cut slit */}
+                      <div
+                        aria-hidden="true"
+                        className={cn(
+                          "absolute inset-y-2 left-0 bg-gradient-to-r opacity-90 blur-[1px]",
+                          skin.slitGradient
+                        )}
+                        style={{ width: `${Math.max(4, tearProgress * 100)}%` }}
+                      />
+                      {/* Ambient sweep */}
+                      <div
+                        aria-hidden="true"
+                        className="gacha-seam-pulse pointer-events-none absolute inset-y-0 left-0 w-24 bg-gradient-to-r from-transparent via-white/25 to-transparent"
+                      />
+                      {/* Dotted perforation line */}
+                      <div
+                        aria-hidden="true"
+                        className="pointer-events-none absolute inset-x-3 top-1/2 -translate-y-1/2 border-t-2 border-dashed border-white/40"
+                      />
+
+                      {/* Draggable Scissor / Zipper Handle */}
+                      <div
+                        className="relative z-10 inline-flex items-center gap-1 rounded-full border border-white/30 bg-white/95 px-2.5 py-1 font-mono text-[10px] font-bold text-slate-900 shadow-lg"
+                        style={{
+                          transform: `translateX(${tearProgress * 176}px)`,
+                        }}
+                      >
+                        <Scissors className="h-3 w-3 text-[#c24d27]" />
+                        <span>
+                          {tearProgress > 0.15 ? `${Math.round(tearProgress * 100)}%` : "沿虚线撕开"}
+                        </span>
+                        <ChevronsRight className="h-3 w-3 text-slate-500" />
+                      </div>
                     </div>
                   </div>
 
                   {/* Main Booster Foil Body */}
-                  <div className="gacha-pack-foil relative z-10 flex h-[286px] flex-col justify-between rounded-b-xl border border-t-0 border-white/15 p-5 text-white shadow-2xl">
-                    <div className="flex items-start justify-between">
-                      <div>
-                        <span className="inline-flex items-center gap-1 rounded border border-sky-400/35 bg-sky-400/10 px-2 py-0.5 font-mono text-[10px] font-semibold tracking-wider text-sky-300">
-                          <Sparkles className="h-3 w-3" />
-                          INFRA.LOG BOOSTER
+                  <div
+                    className={cn(
+                      "relative z-10 flex h-[304px] flex-col justify-between overflow-hidden rounded-b-xl border border-t-0 shadow-2xl",
+                      skin.isLight ? "border-black/15" : "border-white/15",
+                      skin.cardClass
+                    )}
+                  >
+                    <div className="flex flex-1 flex-col justify-between p-5">
+                      {/* Stamp + Emblem Row */}
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <span
+                            className={cn(
+                              "inline-flex items-center gap-1 rounded border px-2 py-0.5 font-mono text-[10px] font-semibold tracking-wider",
+                              skin.accentBadgeClass
+                            )}
+                          >
+                            <Sparkles className="h-3 w-3" />
+                            INFRA.LOG // {skin.name}
+                          </span>
+                          <p
+                            className={cn(
+                              "mt-1.5 font-mono text-[10px]",
+                              skin.isLight ? "text-[#5a554e]" : "text-slate-300/80"
+                            )}
+                          >
+                            {skin.subtitle}
+                          </p>
+                        </div>
+
+                        <span
+                          className={cn(
+                            "rounded border px-1.5 py-0.5 font-mono text-[9px] font-bold tracking-wider",
+                            skin.isLight
+                              ? "border-black/20 bg-black/5 text-[#161513]"
+                              : "border-white/20 bg-white/10 text-white/85"
+                          )}
+                        >
+                          {skin.chipLabel}
                         </span>
-                        <h2 className="mt-3 font-serif text-2xl tracking-tight text-white">
-                          {packMode === "single" ? "AI Infra 盲盒单卡" : "名企整场真题套卡"}
-                        </h2>
-                        <p className="mt-1 font-mono text-[11px] leading-relaxed text-slate-300">
-                          {packMode === "single"
-                            ? "随机抽取一道高含金量真题，附稀有度定级与主动回忆提示"
-                            : "一次开出整场完整真实面经（按面试顺序连续自测）"}
-                        </p>
+                      </div>
+
+                      {/* Centered Collectible Foil Emblem */}
+                      <div className="my-1 flex items-center gap-3.5">
+                        <div
+                          className={cn(
+                            "flex h-20 w-20 shrink-0 items-center justify-center rounded-xl border",
+                            skin.isLight
+                              ? "border-black/12 bg-black/[0.03]"
+                              : "border-white/15 bg-white/[0.04]"
+                          )}
+                        >
+                          <PackEmblemSvg skinId={skinId} className="h-16 w-16" />
+                        </div>
+                        <div className="min-w-0">
+                          <h2 className="font-serif text-xl sm:text-2xl leading-tight tracking-tight">
+                            {packMode === "single" ? "AI Infra 盲盒单卡" : "名企整场真题套卡"}
+                          </h2>
+                          <p
+                            className={cn(
+                              "mt-1 font-mono text-[10px] leading-relaxed",
+                              skin.isLight ? "text-[#5a554e]" : "text-slate-300"
+                            )}
+                          >
+                            {packMode === "single"
+                              ? "随机解锁 1 道真题 + 稀有度流光"
+                              : "一次开出整场完整真题序列"}
+                          </p>
+                        </div>
+                      </div>
+
+                      {/* Rarity Odds & Barcode Telemetry */}
+                      <div
+                        className={cn(
+                          "space-y-2 border-t pt-2.5 font-mono text-[10px]",
+                          skin.isLight ? "border-black/12 text-[#5a554e]" : "border-white/12 text-slate-300"
+                        )}
+                      >
+                        <div className="flex items-center justify-between">
+                          <span className="tracking-wider opacity-80">POOL CAPACITY</span>
+                          <span
+                            className={cn(
+                              "font-semibold tabular-nums",
+                              skin.isLight ? "text-[#161513]" : "text-white"
+                            )}
+                          >
+                            {questions.length} 题 · {sessions.length} 场
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-1">
+                            <span
+                              className={cn(
+                                "rounded border px-1.5 py-0.5 text-[9px] font-semibold",
+                                skin.isLight
+                                  ? "border-sky-700/30 bg-sky-700/10 text-sky-900"
+                                  : "border-sky-400/30 bg-sky-400/10 text-sky-300"
+                              )}
+                            >
+                              SR Core
+                            </span>
+                            <span
+                              className={cn(
+                                "rounded border px-1.5 py-0.5 text-[9px] font-semibold",
+                                skin.isLight
+                                  ? "border-orange-700/30 bg-orange-700/10 text-orange-900"
+                                  : "border-orange-400/30 bg-orange-400/10 text-orange-300"
+                              )}
+                            >
+                              SSR Hard
+                            </span>
+                            <span
+                              className={cn(
+                                "rounded border px-1.5 py-0.5 text-[9px] font-semibold",
+                                skin.isLight
+                                  ? "border-purple-700/30 bg-purple-700/10 text-purple-900"
+                                  : "border-fuchsia-400/30 bg-fuchsia-400/10 text-fuchsia-300"
+                              )}
+                            >
+                              UR Sys
+                            </span>
+                          </div>
+                          {/* Decorative Foil Barcode */}
+                          <div
+                            aria-hidden="true"
+                            className={cn("flex h-3.5 items-end gap-[2px] opacity-65")}
+                          >
+                            {[2, 1, 3, 1, 2, 2, 1, 3, 1].map((w, idx) => (
+                              <span
+                                key={idx}
+                                className={skin.isLight ? "bg-[#161513]" : "bg-white"}
+                                style={{ width: `${w}px`, height: idx % 2 === 0 ? "100%" : "70%" }}
+                              />
+                            ))}
+                          </div>
+                        </div>
                       </div>
                     </div>
 
-                    {/* Rarity Odds & Pool Telemetry */}
-                    <div className="space-y-2.5 border-t border-white/10 pt-3 font-mono text-[10px] text-slate-300">
-                      <div className="flex items-center justify-between">
-                        <span className="text-slate-400">POOL CAPACITY</span>
-                        <span className="font-semibold text-white tabular-nums">
-                          {questions.length} 题 · {sessions.length} 场
-                        </span>
-                      </div>
-                      <div className="flex flex-wrap gap-1.5">
-                        <span className="rounded border border-sky-400/30 bg-sky-400/10 px-1.5 py-0.5 text-sky-300">
-                          SR Core
-                        </span>
-                        <span className="rounded border border-orange-400/30 bg-orange-400/10 px-1.5 py-0.5 text-orange-300">
-                          SSR Hard
-                        </span>
-                        <span className="rounded border border-fuchsia-400/30 bg-fuchsia-400/10 px-1.5 py-0.5 text-fuchsia-300">
-                          UR System
-                        </span>
-                      </div>
-                    </div>
-
-                    {/* Serrated Foil Bottom Edge */}
+                    {/* Bottom Metallic Heat-Seal Crimp Band */}
                     <div
-                      aria-hidden="true"
-                      className="absolute inset-x-0 -bottom-1.5 h-2 opacity-80"
-                      style={{
-                        backgroundImage:
-                          "radial-gradient(circle at 4px 8px, transparent 3px, #12151f 3.5px)",
-                        backgroundSize: "8px 8px",
-                      }}
+                      className={cn(
+                        "h-3.5 w-full border-t",
+                        skin.isLight ? "border-black/15" : "border-white/15",
+                        skin.crimpClass
+                      )}
                     />
                   </div>
                 </div>
               </motion.div>
 
-              {/* Accessible Quick-Rip Button */}
-              <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
+              {/* 5 Collectible Pack Skin Switcher + Quick-Rip Action */}
+              <div className="flex flex-col items-center gap-3 pt-1">
+                <div className="flex flex-wrap items-center justify-center gap-1.5">
+                  <span className="mr-1 font-mono text-[10px] text-ink-muted">卡包皮肤:</span>
+                  {PACK_SKINS.map((item) => {
+                    const selected = item.id === skinId;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => setSkinId(item.id)}
+                        className={cn(
+                          "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 font-mono text-[11px] transition-colors cursor-pointer",
+                          selected
+                            ? "border-accent bg-accent-soft text-accent font-semibold"
+                            : "border-hairline bg-recessed/60 text-ink-secondary hover:text-ink"
+                        )}
+                      >
+                        <span className={cn("h-2 w-2 rounded-full", item.dotClass)} />
+                        {item.name}
+                      </button>
+                    );
+                  })}
+                </div>
+
                 <button
                   type="button"
                   onClick={triggerRip}
@@ -730,7 +909,7 @@ export function InterviewGachaModal({
                 <div
                   ref={cardRef}
                   onMouseMove={handleCardMouseMove}
-                  onMouseLeave={resetCardTilt}
+                  onMouseLeave={() => setTilt({ rx: 0, ry: 0 })}
                   style={{
                     transform: prefersReducedMotion
                       ? undefined
@@ -742,7 +921,6 @@ export function InterviewGachaModal({
                     rarityStyle.borderGlow
                   )}
                 >
-                  {/* Dynamic Holographic Foil Overlay */}
                   <div aria-hidden="true" className="gacha-holo-glare absolute inset-0 rounded-2xl" />
 
                   <div className="relative z-10 space-y-4">
@@ -958,13 +1136,13 @@ export function InterviewGachaModal({
               </button>
             ) : (
               <span className="font-mono text-[11px] text-ink-muted">
-                提示：点击「再撕一包」体验新卡包与全息光泽
+                提示：点击「再撕一包」可自动轮换下一款限定箔袋皮肤
               </span>
             )}
 
             <button
               type="button"
-              onClick={() => prepareSealedPack(packMode)}
+              onClick={() => prepareSealedPack(packMode, true)}
               className="inline-flex items-center gap-2 rounded-xl bg-ink px-4 py-2 font-mono text-xs font-semibold text-page transition-opacity hover:opacity-90 cursor-pointer"
             >
               <PackageOpen className="h-3.5 w-3.5 text-accent" />

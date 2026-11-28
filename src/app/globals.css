@@ -322,7 +322,91 @@ dialog.gacha-dialog[open]:where(:not([data-closing])) {
   }
 }
 
-/* Blind-Box Booster Pack Foil & Holographic Card Tilt Sheen */
+/* Blind-Box Booster Pack Foil Skins, Heat-Seal Crimps & Holographic Glare */
+.gacha-crimp-band {
+  background-image: repeating-linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.14) 0px,
+    rgba(255, 255, 255, 0.14) 1px,
+    rgba(0, 0, 0, 0.32) 1px,
+    rgba(0, 0, 0, 0.32) 3px
+  );
+}
+
+.gacha-crimp-band-light {
+  background-image: repeating-linear-gradient(
+    90deg,
+    rgba(22, 21, 19, 0.08) 0px,
+    rgba(22, 21, 19, 0.08) 1px,
+    rgba(255, 255, 255, 0.45) 1px,
+    rgba(255, 255, 255, 0.45) 3px
+  );
+}
+
+.gacha-skin-obsidian {
+  background:
+    repeating-linear-gradient(
+      90deg,
+      rgba(255, 255, 255, 0.025) 0px,
+      rgba(255, 255, 255, 0.025) 1px,
+      transparent 1px,
+      transparent 4px
+    ),
+    radial-gradient(circle at 20% 20%, rgba(56, 189, 248, 0.24), transparent 48%),
+    radial-gradient(circle at 82% 82%, rgba(14, 165, 233, 0.18), transparent 46%),
+    linear-gradient(155deg, #171d2b 0%, #0b0e16 56%, #141b28 100%);
+}
+
+.gacha-skin-copper {
+  background:
+    repeating-linear-gradient(
+      125deg,
+      rgba(255, 214, 170, 0.04) 0px,
+      rgba(255, 214, 170, 0.04) 1px,
+      transparent 1px,
+      transparent 6px
+    ),
+    radial-gradient(circle at 24% 18%, rgba(251, 146, 60, 0.28), transparent 48%),
+    radial-gradient(circle at 80% 80%, rgba(225, 29, 72, 0.22), transparent 50%),
+    linear-gradient(150deg, #2b1815 0%, #140c0b 55%, #261411 100%);
+}
+
+.gacha-skin-prism {
+  background:
+    linear-gradient(
+      120deg,
+      rgba(232, 121, 249, 0.14) 0%,
+      rgba(56, 189, 248, 0.12) 48%,
+      rgba(250, 204, 21, 0.12) 100%
+    ),
+    radial-gradient(circle at 20% 25%, rgba(192, 132, 252, 0.28), transparent 45%),
+    radial-gradient(circle at 80% 78%, rgba(56, 189, 248, 0.24), transparent 48%),
+    linear-gradient(160deg, #1b142d 0%, #0e0b1a 58%, #16182c 100%);
+}
+
+.gacha-skin-ceramic {
+  background-color: #f6f2e9;
+  background-image:
+    linear-gradient(to right, rgba(22, 21, 19, 0.045) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(22, 21, 19, 0.045) 1px, transparent 1px),
+    radial-gradient(circle at 80% 20%, rgba(194, 77, 39, 0.11), transparent 46%);
+  background-size: 16px 16px, 16px 16px, 100% 100%;
+}
+
+.gacha-skin-emerald {
+  background:
+    repeating-linear-gradient(
+      0deg,
+      rgba(52, 211, 153, 0.03) 0px,
+      rgba(52, 211, 153, 0.03) 1px,
+      transparent 1px,
+      transparent 5px
+    ),
+    radial-gradient(circle at 22% 20%, rgba(52, 211, 153, 0.24), transparent 48%),
+    radial-gradient(circle at 82% 82%, rgba(251, 191, 36, 0.18), transparent 46%),
+    linear-gradient(155deg, #0f241f 0%, #071310 56%, #0d211b 100%);
+}
+
 .gacha-pack-foil {
   background:
     repeating-linear-gradient(
