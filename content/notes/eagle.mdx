@@ -1,6 +1,6 @@
 ---
 title: "EAGLE 核心原理与推理流程"
-subtitle: "EAGLE（Extrapolation Algorithm for Greater Language-model Efficiency）是一种高效投机采样（Speculative Decoding）框架。它的核心突破在于：<strong>放弃直接在离散的 Token 层面做..."
+subtitle: "EAGLE（Extrapolation Algorithm for Greater Language-model Efficiency）是一种高效投机采样（Speculative Decoding）框架。它的核心突破在于：放弃直接在离散的 Token 层面做草稿预测，转而将..."
 date: "2026-11-18"
 topic: "Speculative Decoding"
 tags: ["EAGLE","Speculative Decoding","LLM Inference"]
@@ -8,7 +8,7 @@ depth: "Architecture"
 readingTime: "21 min"
 featured: false
 coverImage: "/images/notes/image-20261117144032877.png"
-summary: "EAGLE（Extrapolation Algorithm for Greater Language-model Efficiency）是一种高效投机采样（Speculative Decoding）框架。它的核心突破在于：<strong>放弃直接在离散的 Token 层面做..."
+summary: "EAGLE（Extrapolation Algorithm for Greater Language-model Efficiency）是一种高效投机采样（Speculative Decoding）框架。它的核心突破在于：放弃直接在离散的 Token 层面做草稿预测，转而将..."
 ---
 **EAGLE**（Extrapolation Algorithm for Greater Language-model Efficiency）是一种高效投机采样（Speculative Decoding）框架。它的核心突破在于：<strong>放弃直接在离散的 Token 层面做草稿预测，转而将轻量级自回归放在连续的 Feature（隐状态特征）层面进行，并通过拼接“错位一格的 Token Embedding”来消除采样不确定性。</strong>
 

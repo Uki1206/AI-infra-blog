@@ -218,6 +218,7 @@ function transformContent(rawContent, imagesCopied) {
     );
   const rawSummary = (plainLines[0] || "")
     .replace(/^>\s*/, "")
+    .replace(/<\/?strong>/g, "")
     .replace(/\*\*([^*]+)\*\*/g, "$1")
     .replace(/\*([^*]+)\*/g, "$1")
     .replace(/`([^`]+)`/g, "$1")

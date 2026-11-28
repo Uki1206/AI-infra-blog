@@ -6,6 +6,7 @@ import { useState } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { Menu, Search, X } from "lucide-react";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { ScrambleText } from "@/components/scramble-text";
 import { cn } from "@/lib/utils";
 
 const NAV_ITEMS = [
@@ -52,7 +53,8 @@ export function Navbar() {
         <Link href="/" className="group flex items-center gap-2.5 text-sm font-medium tracking-tight">
           <TensorMark />
           <span className="font-mono text-[13px] font-semibold tracking-tight text-ink">
-            INFRA<span className="text-accent">.LOG</span>
+            <ScrambleText text="INFRA" />
+            <span className="text-accent">.LOG</span>
           </span>
         </Link>
 

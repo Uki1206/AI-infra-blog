@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { ArrowUp, ArrowUpRight, Check, Clock, Copy, Hash, Layers, ListTree } from "lucide-react";
+import { ArrowUp, ArrowUpRight, Check, Clock, Copy, Hash, Layers, ListTree, Type } from "lucide-react";
 import { SpotlightCard } from "@/components/spotlight-card";
+import { cn } from "@/lib/utils";
 
 interface RelatedNoteItem {
   slug: string;
@@ -21,6 +22,12 @@ interface NoteRightRailProps {
   relatedNotes: RelatedNoteItem[];
 }
 
+const FONT_SCALES = [
+  { id: 0.94, label: "A-" },
+  { id: 1, label: "标准" },
+  { id: 1.1, label: "A+" },
+];
+
 export function NoteRightRail({
   topic,
   tags,
@@ -31,6 +38,7 @@ export function NoteRightRail({
 }: NoteRightRailProps) {
   const [progress, setProgress] = useState(0);
   const [copied, setCopied] = useState(false);
+  const [fontScale, setFontScale] = useState(1);
 
   useEffect(() => {
     const updateProgress = () => {
@@ -52,6 +60,13 @@ export function NoteRightRail({
     };
   }, []);
 
+  useEffect(() => {
+    document.documentElement.style.setProperty("--prose-scale", String(fontScale));
+    return () => {
+      document.documentElement.style.removeProperty("--prose-scale");
+    };
+  }, [fontScale]);
+
   const handleCopyUrl = async () => {
     try {
       await navigator.clipboard.writeText(window.location.href);
@@ -69,7 +84,7 @@ export function NoteRightRail({
   return (
     <aside aria-label="阅读信息与同专题推荐" className="hidden xl:block">
       <div className="sticky top-24 space-y-4">
-        {/* 1. Live Reading Telemetry */}
+        {/* 1. Live Reading Telemetry & Font Scale */}
         <SpotlightCard tiltStrength={4.5}>
           <div className="p-4 space-y-3.5">
             <div className="flex items-center justify-between">
@@ -96,6 +111,30 @@ export function NoteRightRail({
               <div className="flex items-center gap-1.5">
                 <ListTree className="h-3.5 w-3.5 text-ink-muted" />
                 <span>{headingCount} 节目录</span>
+              </div>
+            </div>
+
+            {/* Prose font scale selector */}
+            <div className="flex items-center justify-between border-t border-hairline pt-2.5">
+              <span className="inline-flex items-center gap-1 font-mono text-[10px] text-ink-muted">
+                <Type className="h-3 w-3" /> 字号
+              </span>
+              <div className="flex items-center gap-1">
+                {FONT_SCALES.map((item) => (
+                  <button
+                    key={item.label}
+                    type="button"
+                    onClick={() => setFontScale(item.id)}
+                    className={cn(
+                      "rounded px-1.5 py-0.5 font-mono text-[10px] transition-colors cursor-pointer",
+                      fontScale === item.id
+                        ? "bg-accent-soft text-accent font-semibold"
+                        : "text-ink-muted hover:text-ink"
+                    )}
+                  >
+                    {item.label}
+                  </button>
+                ))}
               </div>
             </div>
 

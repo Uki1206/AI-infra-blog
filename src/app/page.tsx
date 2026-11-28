@@ -1,7 +1,10 @@
 import Link from "next/link";
-import { ArrowUpRight } from "lucide-react";
 import { KineticHero } from "@/components/kinetic-hero";
+import { KineticMarquee } from "@/components/kinetic-marquee";
+import { SpeculativeRaceStrip } from "@/components/speculative-race-strip";
 import { HomeBento } from "@/components/home-bento";
+import { KnowledgeConstellation } from "@/components/knowledge-constellation";
+import { InteractiveNotesIndex } from "@/components/interactive-notes-index";
 import { getAllNotes, getAllTopics } from "@/lib/notes";
 
 const TOPIC_DESCRIPTIONS: Record<string, string> = {
@@ -36,13 +39,19 @@ export default function HomePage() {
         dsparkNote={dsparkNote}
       />
 
+      <KineticMarquee />
+
       <HomeBento
         dflashNote={dflashNote}
         dsparkNote={dsparkNote}
         topicSummaries={topicSummaries}
       />
 
-      {/* Selected Notes Index */}
+      <SpeculativeRaceStrip />
+
+      <KnowledgeConstellation />
+
+      {/* Cursor-Tracking Floating Preview Notes Index */}
       <section className="mt-16">
         <div className="mb-5 flex items-end justify-between border-b border-hairline pb-3">
           <h2 className="font-serif text-2xl sm:text-3xl tracking-tight text-ink">
@@ -56,37 +65,7 @@ export default function HomePage() {
           </Link>
         </div>
 
-        <div className="divide-y divide-hairline">
-          {selectedNotes.map((note) => (
-            <Link
-              key={note.slug}
-              href={`/notes/${note.slug}`}
-              className="group flex flex-col gap-2 py-4 transition-colors hover:bg-surface/60 sm:flex-row sm:items-center sm:justify-between sm:px-3 sm:rounded-xl"
-            >
-              <div className="flex flex-col gap-1 sm:flex-row sm:items-baseline sm:gap-5 min-w-0">
-                <span className="font-mono text-xs text-ink-muted tabular-nums shrink-0">
-                  {note.date}
-                </span>
-                <div className="min-w-0">
-                  <span className="text-sm sm:text-base font-medium text-ink group-hover:text-accent transition-colors">
-                    {note.title}
-                  </span>
-                  <p className="mt-0.5 truncate text-xs text-ink-secondary">{note.subtitle}</p>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-2.5 shrink-0">
-                <span className="rounded-md border border-hairline bg-recessed px-2 py-0.5 font-mono text-[11px] text-ink-secondary">
-                  {note.topic}
-                </span>
-                <span className="font-mono text-[11px] text-ink-muted tabular-nums">
-                  {note.readingTime}
-                </span>
-                <ArrowUpRight className="h-3.5 w-3.5 text-ink-muted transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-accent" />
-              </div>
-            </Link>
-          ))}
-        </div>
+        <InteractiveNotesIndex notes={selectedNotes} />
       </section>
     </div>
   );

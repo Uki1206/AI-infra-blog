@@ -306,7 +306,7 @@ dialog.img-lightbox-dialog[open]:where(:not([data-closing])) {
    Editorial Prose & Dual-Theme Shiki + KaTeX Styling
    ========================================================= */
 .prose-editorial {
-  font-size: 1.035rem;
+  font-size: calc(1.035rem * var(--prose-scale, 1));
   line-height: 1.82;
   color: var(--text-primary);
 }
@@ -473,4 +473,57 @@ dialog.img-lightbox-dialog[open]:where(:not([data-closing])) {
   overflow-y: hidden;
   padding: 0.65rem 0.25rem;
   margin: 1.25rem 0;
+}
+
+/* =========================================================
+   Kinetic Marquee & Constellation Signal Flow
+   ========================================================= */
+@keyframes marquee-left {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+@keyframes marquee-right {
+  from {
+    transform: translateX(-50%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+@keyframes dash-flow {
+  to {
+    stroke-dashoffset: -28;
+  }
+}
+
+.marquee-track-left {
+  animation: marquee-left 34s linear infinite;
+}
+
+.marquee-track-right {
+  animation: marquee-right 38s linear infinite;
+}
+
+.marquee-group:hover .marquee-track-left,
+.marquee-group:hover .marquee-track-right {
+  animation-play-state: paused;
+}
+
+.constellation-flow {
+  stroke-dasharray: 5 9;
+  animation: dash-flow 1.4s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .marquee-track-left,
+  .marquee-track-right,
+  .constellation-flow {
+    animation: none;
+  }
 }

@@ -1,6 +1,6 @@
 ---
 title: "5.P-EAGLE"
-subtitle: "一句话核心直觉：EAGLE-3 虽然准，但每次生成 K 个草稿 Token 仍需串行跑 K 遍小模型；P-EAGLE（Parallel-Drafting EAGLE）在缺失的未来位置上直接填入了两个<strong>可学习的“占位符向量”</strong>，让小模型只跑 1 ..."
+subtitle: "一句话核心直觉：EAGLE-3 虽然准，但每次生成 K 个草稿 Token 仍需串行跑 K 遍小模型；P-EAGLE（Parallel-Drafting EAGLE）在缺失的未来位置上直接填入了两个可学习的“占位符向量”，让小模型只跑 1 遍前向传播就能同时吐出全部 K 个..."
 date: "2026-11-19"
 topic: "Speculative Decoding"
 tags: ["EAGLE","Speculative Decoding","LLM Inference"]
@@ -8,7 +8,7 @@ depth: "Architecture"
 readingTime: "11 min"
 featured: false
 coverImage: "/images/notes/image-20261118154641108.png"
-summary: "一句话核心直觉：EAGLE-3 虽然准，但每次生成 K 个草稿 Token 仍需串行跑 K 遍小模型；P-EAGLE（Parallel-Drafting EAGLE）在缺失的未来位置上直接填入了两个<strong>可学习的“占位符向量”</strong>，让小模型只跑 1 ..."
+summary: "一句话核心直觉：EAGLE-3 虽然准，但每次生成 K 个草稿 Token 仍需串行跑 K 遍小模型；P-EAGLE（Parallel-Drafting EAGLE）在缺失的未来位置上直接填入了两个可学习的“占位符向量”，让小模型只跑 1 遍前向传播就能同时吐出全部 K 个..."
 ---
 # P-EAGLE 学习笔记：用“占位符”消灭串行等待，实现单步并行起草
 
