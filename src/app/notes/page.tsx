@@ -24,7 +24,7 @@ export default function NotesPage() {
           深度笔记与 AI Infra 学习大纲
         </h1>
         <p className="mt-3 text-sm leading-relaxed text-ink-secondary">
-          按真实学习依赖顺序（Stage 01 底层硬件与算子 → Stage 08 后训练与生产集群）组织完整知识体系；尚未动笔的模块也会在大纲中明确占位，方便按图索骥查漏补缺。
+          聚焦大模型推理方向，按真实学习依赖顺序（Stage 01 Transformer 与 MoE 架构 → Stage 08 压测与生产部署）组织完整知识大纲；已学未写或规划中的模块同样在大纲中明确占位。
         </p>
       </header>
 

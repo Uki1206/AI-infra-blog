@@ -129,7 +129,7 @@ export function HomeBento({
               <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-1.5 font-mono text-xs font-semibold text-ink">
                   <Layers className="h-3.5 w-3.5 text-accent" />
-                  AI Infra 学习路线大纲 · Stage 01 → 08
+                  AI Infra 推理学习路线 · Stage 01 → 08
                 </span>
                 <Link
                   href="/notes?view=roadmap"

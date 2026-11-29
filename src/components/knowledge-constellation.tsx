@@ -27,148 +27,150 @@ const NODES: GraphNode[] = [
   {
     id: "s1",
     stageCode: "Stage 01",
-    label: "GPU / 算子",
-    sublabel: "CUDA · FlashAttn",
+    label: "Transformer",
+    sublabel: "待补 · 含 MoE",
     x: 68,
     y: 165,
     r: 26,
-    status: "ready",
-    noteCount: 1,
-    tone: "accent",
-    href: "/notes?view=roadmap&stage=stage-01-hardware-kernel",
-    insight: "AI Infra 的起点：先吃透 SM/Warp、HBM vs SRAM 存储墙、Roofline 与 FlashAttention 分块融合，再向上理解框架、训练与推理。",
+    status: "planned",
+    noteCount: 0,
+    tone: "neutral",
+    href: "/notes?view=roadmap&stage=stage-01-transformer-llm",
+    insight: "推理学习起点（0 篇待补）：Self-Attention、GQA/MLA、RoPE、SwiGLU、Prefill/Decode 计算账本与 MoE 稀疏专家路由。",
     prerequisites: [],
-    unlocks: ["s2", "s3", "s5"],
+    unlocks: ["s2", "s4", "s5"],
   },
   {
     id: "s2",
     stageCode: "Stage 02",
-    label: "框架与编译",
-    sublabel: "待补 · PyTorch",
-    x: 184,
-    y: 92,
-    r: 23,
-    status: "planned",
-    noteCount: 0,
-    tone: "neutral",
-    href: "/notes?view=roadmap&stage=stage-02-runtime-compiler",
-    insight: "规划大纲（0 篇待补）：PyTorch Caching Allocator、Autograd、torch.compile / TorchInductor 与 MLIR 编译栈。",
+    label: "GPU与通信",
+    sublabel: "NCCL · 1 篇",
+    x: 176,
+    y: 234,
+    r: 24,
+    status: "ready",
+    noteCount: 1,
+    tone: "telemetry",
+    href: "/notes?view=roadmap&stage=stage-02-gpu-comm",
+    insight: "NVIDIA GPU 架构演进、HBM/SRAM 带宽墙与 Roofline 模型，以及多卡 NVLink/RDMA 拓扑与 NCCL Ring-AllReduce。",
     prerequisites: ["s1"],
-    unlocks: ["s4", "s5"],
+    unlocks: ["s3", "s7"],
   },
   {
     id: "s3",
     stageCode: "Stage 03",
-    label: "集合通信",
-    sublabel: "NCCL · RDMA",
-    x: 184,
-    y: 238,
-    r: 23,
-    status: "ready",
-    noteCount: 1,
-    tone: "telemetry",
-    href: "/notes?view=roadmap&stage=stage-03-comm-interconnect",
-    insight: "跨出单卡的必修课：NVLink / InfiniBand 拓扑与 NCCL Ring-AllReduce 带宽推演，支撑大规模并行通信重叠。",
-    prerequisites: ["s1"],
-    unlocks: ["s4"],
-  },
-  {
-    id: "s4",
-    stageCode: "Stage 04",
-    label: "分布式训练",
-    sublabel: "5D / MoE",
-    x: 300,
-    y: 238,
+    label: "CUDA/算子",
+    sublabel: "FlashAttn · 1 篇",
+    x: 176,
+    y: 96,
     r: 24,
     status: "ready",
     noteCount: 1,
     tone: "accent",
-    href: "/notes?view=roadmap&stage=stage-04-distributed-training",
-    insight: "在掌握框架与集合通信后，组合 DP/ZeRO/TP/PP/SP/CP 与 MoE Expert Parallel，突破单卡显存与算力边界。",
-    prerequisites: ["s2", "s3"],
-    unlocks: ["s8"],
+    href: "/notes?view=roadmap&stage=stage-03-cuda-kernels",
+    insight: "CUDA 编程与内存模型、GEMM Tiling / Online Softmax 融合、FlashAttention 分块原理与 Triton 算子开发。",
+    prerequisites: ["s2"],
+    unlocks: ["s4", "s5"],
+  },
+  {
+    id: "s4",
+    stageCode: "Stage 04",
+    label: "推理引擎",
+    sublabel: "vLLM · 8 篇",
+    x: 294,
+    y: 112,
+    r: 26,
+    status: "ready",
+    noteCount: 8,
+    tone: "accent",
+    href: "/notes?view=roadmap&stage=stage-04-inference-engine",
+    insight: "PagedAttention、Continuous Batching、Prefix Cache 链式 Hash、Chunked Prefill 与 Piecewise CUDA Graph 核心调度与执行优化。",
+    prerequisites: ["s1", "s3"],
+    unlocks: ["s6", "s7", "s8"],
   },
   {
     id: "s5",
     stageCode: "Stage 05",
-    label: "模型量化",
-    sublabel: "AWQ · FP8 · KV",
-    x: 300,
-    y: 92,
+    label: "低比特量化",
+    sublabel: "AWQ/KV · 5 篇",
+    x: 294,
+    y: 234,
     r: 25,
     status: "ready",
     noteCount: 5,
     tone: "telemetry",
     href: "/notes?view=roadmap&stage=stage-05-quantization",
-    insight: "迈向高性价比推理的第一步：激活离群值迁移（SmoothQuant）、显著通道保护（AWQ）与 K/V 异构低比特量化。",
-    prerequisites: ["s1", "s2"],
-    unlocks: ["s6"],
+    insight: "突破 Decode 显存带宽墙：PTQ/QAT 谱系、激活离群值迁移（SmoothQuant）、显著通道保护（AWQ）、KV 异构量化及 FP8/NVFP4。",
+    prerequisites: ["s1", "s3"],
+    unlocks: ["s4"],
   },
   {
     id: "s6",
     stageCode: "Stage 06",
-    label: "推理引擎",
-    sublabel: "vLLM · 8 篇",
+    label: "投机解码",
+    sublabel: "DFlash · 7 篇",
     x: 412,
-    y: 124,
-    r: 26,
+    y: 84,
+    r: 25,
     status: "ready",
-    noteCount: 8,
-    tone: "accent",
-    href: "/notes?view=roadmap&stage=stage-06-inference-engine",
-    insight: "围绕 PagedAttention、Continuous Batching、Prefix Cache 链式 Hash、Chunked Prefill 与 Piecewise CUDA Graph 榨干 GPU 吞吐。",
-    prerequisites: ["s5"],
-    unlocks: ["s7", "s8"],
+    noteCount: 7,
+    tone: "telemetry",
+    href: "/notes?view=roadmap&stage=stage-06-speculative-decoding",
+    insight: "在推理引擎之上击穿逐词延迟天花板：无损拒绝采样、Tree Attention、EAGLE-3、P-EAGLE、DFlash 块扩散、DSpark 与 MTP。",
+    prerequisites: ["s4"],
+    unlocks: [],
   },
   {
     id: "s7",
     stageCode: "Stage 07",
-    label: "投机解码",
-    sublabel: "DFlash · 7 篇",
-    x: 504,
-    y: 78,
-    r: 24,
+    label: "分布式/MoE",
+    sublabel: "EP·PD · 1 篇",
+    x: 412,
+    y: 222,
+    r: 25,
     status: "ready",
-    noteCount: 7,
-    tone: "telemetry",
-    href: "/notes?view=roadmap&stage=stage-07-speculative-decoding",
-    insight: "在推理引擎之上突破自回归逐词延迟天花板：无损拒绝采样、Tree Attention、EAGLE-3、P-EAGLE 与 DFlash 块扩散。",
-    prerequisites: ["s6"],
-    unlocks: [],
+    noteCount: 1,
+    tone: "accent",
+    href: "/notes?view=roadmap&stage=stage-07-distributed-moe-serving",
+    insight: "多卡并行推理切分、MoE Expert Parallel 与 DeepEP All-to-All 负载均衡，以及 Prefill-Decode（PD）分离架构。",
+    prerequisites: ["s2", "s4"],
+    unlocks: ["s8"],
   },
   {
     id: "s8",
     stageCode: "Stage 08",
-    label: "RL与集群",
-    sublabel: "待补 · 生产闭环",
-    x: 504,
-    y: 238,
+    label: "压测与部署",
+    sublabel: "待补 · SLO",
+    x: 506,
+    y: 165,
     r: 23,
     status: "planned",
     noteCount: 0,
     tone: "neutral",
-    href: "/notes?view=roadmap&stage=stage-08-rl-cluster-ops",
-    insight: "规划大纲（0 篇待补）：RLHF/GRPO 训推一体引擎（veRL）、K8s/Slurm 算力调度故障自愈与 Nsight Profiling SLO 治理。",
-    prerequisites: ["s4", "s6"],
+    href: "/notes?view=roadmap&stage=stage-08-benchmark-production",
+    insight: "推理生产闭环（0 篇待补）：TTFT/TPOT/Goodput 压测、Nsight/Profiler 瓶颈定位与多机 Prefix-Aware 路由治理。",
+    prerequisites: ["s4", "s7"],
     unlocks: [],
   },
 ];
 
 const EDGES: Array<[string, string]> = [
   ["s1", "s2"],
-  ["s1", "s3"],
+  ["s1", "s4"],
   ["s1", "s5"],
-  ["s2", "s4"],
-  ["s2", "s5"],
+  ["s2", "s3"],
   ["s3", "s4"],
-  ["s5", "s6"],
-  ["s6", "s7"],
+  ["s3", "s5"],
+  ["s5", "s4"],
+  ["s4", "s6"],
+  ["s4", "s7"],
+  ["s2", "s7"],
   ["s4", "s8"],
-  ["s6", "s8"],
+  ["s7", "s8"],
 ];
 
 export function KnowledgeConstellation() {
-  const [activeId, setActiveId] = useState<string>("s1");
+  const [activeId, setActiveId] = useState<string>("s4");
 
   const activeNode = NODES.find((n) => n.id === activeId) ?? NODES[0];
   const neighborIds = [...activeNode.prerequisites, ...activeNode.unlocks];
@@ -178,11 +180,11 @@ export function KnowledgeConstellation() {
       <div className="mb-5 flex flex-wrap items-end justify-between gap-2 border-b border-hairline pb-3">
         <div>
           <h2 className="font-serif text-2xl sm:text-3xl tracking-tight text-ink">
-            AI Infra 知识依赖图谱 · 从硬件到生产系统
+            AI Infra 推理知识依赖图谱 · 从 Transformer 到生产集群
           </h2>
         </div>
         <span className="font-mono text-xs text-ink-muted">
-          从左至右按学习先后演进 · 虚线节点为待补大纲
+          聚焦大模型推理方向 · 虚线节点为规划待补大纲
         </span>
       </div>
 
@@ -194,15 +196,15 @@ export function KnowledgeConstellation() {
               viewBox="0 0 560 320"
               className="h-auto w-full select-none"
               role="img"
-              aria-label="AI Infra 按学习先后顺序排列的知识依赖拓扑图"
+              aria-label="AI Infra 推理方向按学习先后顺序排列的知识依赖拓扑图"
             >
               {/* Phase column labels */}
               {[
-                { x: 68, text: "① 底层基座" },
-                { x: 184, text: "② 框架 & 通信" },
-                { x: 300, text: "③ 训练 & 量化" },
-                { x: 412, text: "④ 推理引擎" },
-                { x: 504, text: "⑤ 前沿 & 闭环" },
+                { x: 68, text: "① 模型架构" },
+                { x: 176, text: "② 硬件 & 算子" },
+                { x: 294, text: "③ 引擎 & 量化" },
+                { x: 412, text: "④ 加速 & MoE" },
+                { x: 506, text: "⑤ 生产闭环" },
               ].map((col) => (
                 <text
                   key={col.text}
@@ -292,7 +294,7 @@ export function KnowledgeConstellation() {
                         textAnchor="middle"
                         dominantBaseline="middle"
                         fill="var(--text-primary)"
-                        fontSize={9}
+                        fontSize={8.8}
                         fontWeight={600}
                         style={{ fontFamily: "var(--font-mono)" }}
                       >
@@ -303,7 +305,7 @@ export function KnowledgeConstellation() {
                         textAnchor="middle"
                         dominantBaseline="middle"
                         fill="var(--text-muted)"
-                        fontSize={7.2}
+                        fontSize={7}
                         style={{ fontFamily: "var(--font-mono)" }}
                       >
                         {node.sublabel}
