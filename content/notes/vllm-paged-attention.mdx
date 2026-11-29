@@ -1,168 +1,68 @@
 ---
-title: "Paged Attention"
-subtitle: "LLM 推理时需要保存 KV Cache。"
+title: "PagedAttention：像操作系统管理虚拟内存一样管理 KV Cache"
+subtitle: "为什么传统连续显存分配会白白浪费 60%~80% 的显存？从 Block Table 页表映射到 Copy-on-Write 共享前缀，一文吃透 vLLM 显存引擎基石。"
 date: "2026-09-24"
 topic: "Inference Engine"
-tags: ["PagedAttention","KV Cache","vLLM","Inference Engine"]
+tags: ["PagedAttention", "KV Cache", "vLLM", "Inference Engine"]
 depth: "Architecture"
-readingTime: "4 min"
-featured: false
-summary: "LLM 推理时需要保存 KV Cache。"
+readingTime: "6 min"
+featured: true
+summary: "用操作系统虚拟内存分页类比拆解 PagedAttention 的逻辑块/物理块解耦、Block Table 寻址流程、内部/外部碎片消除机制与 Copy-on-Write 前缀共享。"
 ---
-## 1. Paged Attention 解决什么问题
 
-LLM 推理时需要保存 **KV Cache**。
+<Callout type="insight" title="30 秒核心直觉：用操作系统「虚拟内存分页」解救显存碎片">
+  在 PagedAttention 出现之前，推理引擎必须按 `max_model_len`（比如 4096）为每个请求提前圈占一整块**连续显存**。但用户实际可能只生成了 200 个词，剩下 3896 个槽位全被白白占着，其他请求干瞪眼进不来——**高达 60%~80% 的 KV 显存全是浪费**！
+  **PagedAttention** 把操作系统里用了几十年的「虚拟内存分页」搬进 GPU：逻辑上序列依然连续，物理上拆成固定大小（如每块 16 个 Token）的离散 Block，用多少申请多少，把显存浪费压到 **4% 以下**！
+</Callout>
 
-传统做法通常要求：
+<VllmEngineDiagram defaultTab="paged" />
 
-> 每个请求的 KV Cache 在显存中占用一块连续空间。
+## 一、传统连续 KV Cache 的三大显存黑洞
 
-但不同请求生成长度不同，而且最大长度通常无法提前确定，因此容易出现：
+1. **预留浪费（Reservation Waste）**：因为不知道请求什么时候吐出 `<EOS>`，只能按最大可能长度提前分配，绝大多数槽位从头到尾都没写过数据；
+2. **内部碎片（Internal Fragmentation）**：就算按阶段扩容，大块连续空间里未用完的尾部也无法借给别人；
+3. **外部碎片（External Fragmentation）**：请求不断到来与退出，显存被切得支离破碎，明明总空闲显存还有 10 GB，却找不到一块连续的 2 GB 给新请求。
 
-- 预留空间过大 → 显存浪费
-- 预留空间不足 → 难以扩展
-- 请求频繁创建/结束 → 显存碎片
-- KV Cache 占用过多 → 能同时服务的请求数量下降
+---
 
-Paged Attention 的核心目标就是：
+## 二、PagedAttention 核心设计：逻辑连续，物理离散
 
-> **更加灵活、高效地管理 KV Cache 显存。**
+PagedAttention 将整个 KV Cache 显存池预先划分为成千上万个等大的 **Physical KV Block**（例如每个 Block 固定存 `block_size = 16` 个 Token 的 K 和 V）。
 
-## 2. 核心思想
+每个请求只维护一张极轻量的 **Block Table（块表 / 页表）**：
 
-Paged Attention 借鉴了操作系统的 <strong>分页（Paging）</strong> 思想。
-
-传统 KV Cache：
-
-```
-Request A:
-[K V K V K V K V ..............]
-       一整块连续显存
+```text
+Seq A（已生成 38 个 Token，需要 3 个 Block，最后一块只占 6/16 槽位）：
+  逻辑 Block 0 (Token  0~15) ──▶ 物理 Block P7
+  逻辑 Block 1 (Token 16~31) ──▶ 物理 Block P2
+  逻辑 Block 2 (Token 32~37) ──▶ 物理 Block P9  (仅尾部浪费 10 个槽位！)
 ```
 
-Paged Attention：
+### Attention Kernel 如何读取离散物理块？
+算子执行时不再假设 KV 是一段连续地址，而是按「查页表」的方式两步寻址：
+1. 根据当前 Token 位置 `pos`，算出它落在第 `logical_idx = pos // block_size` 块的第 `offset = pos % block_size` 个槽位；
+2. 查 `block_table[seq_id][logical_idx]` 拿到真实 `physical_block_id`，直接从显存池中对应物理块读取 K/V 并参与 Attention 点积。
 
-```
-逻辑 KV Cache：
+---
 
-Page 0 → Page 1 → Page 2 → Page 3
+## 三、不止省显存：天然解锁「零拷贝共享 + 写时复制（CoW）」
 
-实际物理显存：
+一旦有了页表（Block Table）和每个物理块的**引用计数（`ref_count`）**，多个序列共享同一段历史 KV Cache 就变得极其优雅：
 
-Page 0 → Block 7
-Page 1 → Block 2
-Page 2 → Block 9
-Page 3 → Block 4
-```
+- **共享阶段（零拷贝）**：假设 `Seq A` 和 `Seq B` 共用同一段 System Prompt（或 Beam Search 分叉出的多条候选路径），只需让它们的 `Block Table[0]` **同时指向物理块 `P1`**，并将 `P1.ref_count` 设为 `2`——**显存占用瞬间减半，零数据拷贝**！
+- **分叉写入（Copy-on-Write，写时复制）**：当 `Seq A` 在 `P1` 还没写满的最后一个槽位准备写入自己专属的新 Token 时，发现 `P1.ref_count > 1`，此时才触发一次轻量拷贝：申请新物理块 `P4`，把 `P1` 内容拷到 `P4`，把 `Seq A` 的页表改指 `P4`，并把 `P1.ref_count` 减 1。
 
-也就是说：
+| 受益场景 | 传统连续显存 | PagedAttention + CoW |
+| --- | --- | --- |
+| **共享 System Prompt** | 每条请求各存一份完整拷贝 | 所有请求共享同一组物理块，显存近似 $O(1)$ |
+| **Parallel Sampling (`n=4`)** | Prompt KV 存 4 份 | Prompt KV 只存 1 份，仅解码分叉后各自分配 |
+| **Beam Search** | 每次剪枝/分叉都要整段搬运 KV | 只需改页表指针和引用计数，几乎零开销 |
 
-> 一个请求的 KV Cache 在逻辑上连续，但物理显存上不需要连续。
+---
 
-每个 Page / Block 保存固定数量 Token 的 KV Cache。
+## 四、面试 30 秒速答 & 高频追问
 
-## 3. Block Table
+> **面试一句话**：PagedAttention 借鉴操作系统虚拟内存分页，把 KV Cache 切分为固定大小的离散物理块，通过每条请求的 Block Table 实现「逻辑连续、物理离散」按需分配，把显存碎片从 60%~80% 压到 4% 以下，并通过引用计数与写时复制（CoW）天然支持前缀共享和 Beam Search 零拷贝分叉。
 
-每个请求维护一个类似页表的 **Block Table**：
-
-```
-逻辑 Block      物理 Block
-
-0        →        7
-1        →        2
-2        →        9
-3        →        4
-```
-
-计算 Attention 时：
-
-```
-逻辑 Token
-    ↓
-Block Table
-    ↓
-找到对应物理 KV Block
-    ↓
-读取 K / V
-```
-
-因此即使 KV Cache 分散在显存不同位置，也可以正常完成 Attention。
-
-## 4. 主要特点
-
-### ① KV Cache 不需要连续显存
-
-不同请求可以动态申请新的 KV Block：
-
-```
-请求生成更多 Token
-        ↓
-需要更多 KV Cache
-        ↓
-再申请一个 Block
-```
-
-不需要提前分配完整最大长度。
-
-### ② 减少显存浪费
-
-传统方案可能：
-
-```
-实际用了 300 Token
-预留了 2048 Token
-```
-
-大量显存没有真正使用。
-
-Paged Attention：
-
-```
-需要多少
-↓
-申请多少 Block
-```
-
-因此 KV Cache 显存利用率更高。
-
-### ③ 减少显存碎片问题
-
-类似操作系统分页：
-
-```
-物理显存中的空闲 Block
-可以被不同请求灵活复用
-```
-
-不需要寻找一整块连续的大显存。
-
-### ④ 支持 KV Cache 共享
-
-某些情况下多个序列可能共享相同前缀：
-
-```
-Prompt
-  ↓
-共同 KV Cache
- ├── Sequence A
- ├── Sequence B
- └── Sequence C
-```
-
-共享的 Block 不需要重复存储。
-
-这对：
-
-```
-Beam Search
-Parallel Sampling
-Prefix Sharing
-```
-
-等场景非常有帮助。
-
-## 5. 一句话理解
-
-> **Paged Attention = 给 KV Cache 引入类似操作系统分页的管理方式，把逻辑连续的 KV Cache 映射到不连续的物理显存 Block，从而提高显存利用率并支持更多并发请求。**
-
-Paged Attention 最著名的应用之一就是 **vLLM**。
+- **追问：`block_size`（如 16 vs 32 vs 64）设大一点好还是小一点好？**
+  - **回答**：这是典型权衡——设太小会导致 Block Table 变大、Kernel 访存离散度升高、GPU 内存合并访问变差；设太大又会让每个序列最后一个未满块的尾部浪费变大（平均浪费 `block_size / 2` 个槽位），同时降低 Prefix Cache 命中粒度。工程上 `16` 或 `32` 是兼顾访存效率与碎片率的黄金甜点。

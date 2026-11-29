@@ -1,335 +1,119 @@
 ---
 title: "大模型量化技术全景分类：PTQ、QAT 与粒度谱系"
-subtitle: "量化的核心目标：用低精度数据类型替代 FP16/BF16，降低显存占用和计算开销，提高推理效率。不同量化方法主要针对不同场景。"
+subtitle: "用「时机 × 对象 × 粒度 × 格式」四个正交维度梳理所有量化术语，附业务落地选型决策矩阵与面试速查表。"
 date: "2026-10-11"
 topic: "Quantization"
-tags: ["Quantization","Model Compression"]
+tags: ["Quantization", "Model Compression", "PTQ", "QAT", "FP8"]
 depth: "Deep Dive"
-readingTime: "5 min"
-featured: false
-summary: "量化的核心目标：用低精度数据类型替代 FP16/BF16，降低显存占用和计算开销，提高推理效率。不同量化方法主要针对不同场景。"
+readingTime: "8 min"
+featured: true
+summary: "系统梳理 PTQ/QAT、Weight-Only/W&A、Per-Tensor/Channel/Group 以及 INT8/INT4/FP8 四大分类轴，消除概念混淆并给出清晰部署选型指南。"
 ---
-## 常见量化方法及用途（面试回答）
 
-**量化的核心目标：用低精度数据类型替代 FP16/BF16，降低显存占用和计算开销，提高推理效率。不同量化方法主要针对不同场景。**
+<Callout type="insight" title="先建立一张「四维坐标地图」，从此不混任何术语">
+  初学者看量化论文最容易晕，因为大家常把不同维度的词混在一起说。其实任何一种量化方案，都可以拆成 **4 个正交问题**：
+  1. **什么时候量（时机）**：训完再量（PTQ）还是边训边量（QAT）？
+  2. **量谁（对象）**：只量权重（W4A16），还是权重+激活一起量（W8A8），或是连 KV Cache 也量？
+  3. **多大一块共用一个 Scale（粒度）**：Per-Tensor → Per-Channel / Per-Token → Group-wise（如每 128 个数）？
+  4. **存成什么格式（精度）**：INT8、INT4 还是 FP8？
+</Callout>
 
-------
+<QuantizationSpectrumDiagram />
 
-## 1. PTQ（Post Training Quantization）
+---
 
-### 用途
+## 一、按量化时机分类：PTQ vs QAT
 
-**训练完成后的模型直接量化，不需要重新训练。**
+### 1. PTQ（Post-Training Quantization，训练后量化）
+- **核心直觉**：模型已经训好了，不动训练流程，只用几百条校准数据（Calibration Set）统计分布并算出量化参数。
+- **特点**：成本极低（几分钟到几小时即可完成 70B 量化），是**大模型推理部署绝对主流**；极端低比特（如 INT2/INT3）下可能有精度损失。
+- **代表方法**：GPTQ、AWQ、SmoothQuant、FP8 PTQ、BitsAndBytes INT8/NF4。
 
-### 特点
+### 2. QAT（Quantization-Aware Training，量化感知训练）
+- **核心直觉**：在训练/微调阶段的前向传播里插入「伪量化（Fake Quantize）」节点，提前让模型感受四舍五入误差；反向传播用直通估计器（STE）绕过不可导的 `round()`，让权重学会适应低精度。
+- **特点**：精度天花板最高，但需要大规模训练数据与算力。
+- **典型场景**：对精度要求严苛的端侧小模型（MobileNet、自动驾驶感知）、以及超大厂原生低精度预训练（如 DeepSeek-V3 原生 FP8 训练、1.58-bit BitNet）。
 
-- 成本低，部署最常用。
-- 只需要少量校准数据。
-- 可能有精度损失。
+---
 
-### 常见场景
+## 二、按量化对象分类：Weight-Only vs W&A
 
-- 大模型推理部署。
-- 已经训练好的模型压缩。
-
-### 常见方法
-
-- GPTQ
-- AWQ
-- SmoothQuant
-- BitsAndBytes INT8/INT4
-
-------
-
-## 2. QAT（Quantization Aware Training）
-
-### 用途
-
-**训练阶段模拟量化误差，让模型提前适应低精度。**
-
-### 特点
-
-- 精度最高。
-- 需要重新训练或者微调。
-- 成本较高。
-
-### 使用场景
-
-- 对精度要求极高的模型。
-- 边缘设备部署。
-- 小模型量化。
-
-例如：
-
-- MobileNet INT8 部署。
-- 自动驾驶模型。
-
-------
-
-## 按量化对象分类
-
-------
-
-## 3. Weight Only Quantization（权重量化）
-
-例如：
-
-- W8A16
-- W4A16
-
-含义：
-
+### 3. Weight-Only Quantization（仅权重量化：W8A16 / W4A16）
+```text
+存储形态：Weight = INT4 / INT8，Activation = FP16 / BF16
+计算方式：从 HBM 读出低比特权重 → 在 SRAM/寄存器内实时反量化回 FP16 → 用 FP16 Tensor Core 算 GEMM
 ```
-Weight: INT4/INT8
-Activation: FP16
+- **为什么它是 LLM 单机/中小并发部署的首选？**
+  Decode 阶段每生成一个 Token 都要把整个模型权重从显存搬一遍，瓶颈在**显存容量与显存带宽（Memory-bound）**。以 70B 模型为例：
+  - FP16 权重：`70B × 2 Bytes ≈ 140 GB`（至少 2 张 80GB GPU）
+  - INT4 权重：`70B × 0.5 Bytes ≈ 35 GB`（单张 48GB/80GB 卡就能跑，且理论搬运速度接近 4×！）
+- **代表方法**：AWQ、GPTQ、GGUF（llama.cpp 端侧）。
+
+### 4. Weight + Activation Quantization（权重与激活联合量化：W8A8 / FP8）
+```text
+存储形态：Weight = INT8 / FP8，Activation = INT8 / FP8
+计算方式：直接调用硬件原生 INT8 / FP8 Tensor Core 执行低精度矩阵乘
 ```
+- **为什么需要它？**
+  在 **Prefill 长提示词** 或 **高并发大 Batch** 服务下，瓶颈从「搬权重」转移到「算力不够（Compute-bound）」。W4A16 还要在片上反量化回 FP16 计算，算力上限仍停留在 FP16；而 W8A8 / FP8 能直接触发 Tensor Core **2× 峰值算力**。
+- **核心难点**：激活值是动态的且存在离群通道，通常需要配合 **SmoothQuant** 或 **FP8 缩放因子**。
 
-### 用途
+---
 
-**大模型推理最常见。**
+## 三、按量化粒度分类：越细越准，但元数据越多
 
-原因：
+把「量化粒度」想象成给学生按分数段分班：全校共用一把尺子误差大，按小组各用一把尺子精度高。
 
-LLM 推理主要瓶颈：
+### 5. Per-Tensor Quantization（逐张量）
+- 整张矩阵共用 **1 个 Scale**：`scale = max(|T|) / 127`。
+- **优缺点**：实现最简单、元数据几乎为 0，但只要张量里出现 1 个极端离群值，整张张量精度全崩。仅适合分布极均匀的小模型或 FP8 静态缩放。
 
-- 模型参数太大。
-- 显存不足。
-
-例如：
-
-FP16：
-
+### 6. Per-Channel / Per-Token Quantization（逐通道 / 逐 Token）
+```text
+权重 Per-Channel（按输出通道）：每个 channel 独立一套 scale0, scale1, ...
+激活 Per-Token（按每个 Token）：每个 token 独立一套 scale_t0, scale_t1, ...
 ```
-70B × 2 bytes ≈ 140GB
+- **优缺点**：大幅隔离不同通道/不同 Token 之间的量纲差异，且两个 Scale 可以直接提到矩阵乘求和号外面，**完美兼容硬件 INT8/FP8 Tensor Core**，是 W8A8 工业标准。
+
+### 7. Group-wise Quantization（分组量化，如 g=128）
+```text
+weight 某一行（4096 维）切分成 32 组：
+  [第 0~127 个权重]   -> scale0, zero0
+  [第 128~255 个权重] -> scale1, zero1
 ```
+- **优缺点**：**LLM INT4 量化的标配**（GPTQ、AWQ 默认 `group_size=128`）。把离群值的影响严格锁死在 128 个数的小范围内，精度非常接近 FP16，而额外元数据开销每个元素仅约 `0.25 bit`（FP16 scale 均摊到 128 个权重上）。
 
-INT4：
+---
 
-```
-70B × 0.5 bytes ≈ 35GB
-```
+## 四、按数值精度格式分类：INT8 vs INT4 vs FP8
 
-可以显著降低显存。
+### 8. INT8 Quantization（均匀整数）
+- 工业部署最成熟（TensorRT、ONNX Runtime、vLLM），精度损失极小，Ampere（A100）及以上全系 GPU 均提供原生 INT8 Tensor Core。
 
-### 代表方法
+### 9. INT4 Quantization（极致显存压缩）
+- 显存直接压缩至约 **1/4**，配合 Marlin / ExLlamaV2 融合反量化 Kernel，在中低并发 Decode 下吞吐提升显著；消费级 GPU 本地部署（AWQ / GPTQ / GGUF / NF4）的绝对主力。
 
-- GPTQ
-- AWQ
-- GGUF
+### 10. FP8 Quantization（新一代数据中心甜点）
+- NVIDIA Hopper（H100/H200）、Ada（4090/L40S）与 Blackwell 原生支持。
+- 相比 INT8 的均匀刻度，FP8（`E4M3` 用于前向权重与激活，`E5M2` 用于反向梯度）自带**指数位**，能以「小数加密、大数稀疏」的非均匀方式覆盖更广的动态范围，天然适配 Transformer 分布，几乎无需复杂的 SmoothQuant 离线校准即可接近无损。
 
-------
+---
 
-## 4. Weight + Activation Quantization（W&A量化）
+## 五、业务落地选型决策表 & 面试总结
 
-例如：
+| 你的真实瓶颈 / 硬件条件 | 首选方案 | 核心理由 |
+| --- | --- | --- |
+| 显存不够 / 消费级卡 / 中小并发 Decode | **W4A16 (AWQ / GPTQ, g=128)** | 权重减至 1/4，突破访存带宽墙，精度损失极小 |
+| A100 集群 / 高并发大 Batch 吞吐受限 | **W8A8 (SmoothQuant + Per-Token)** | 激活+权重全 INT8，吃满 A100 INT8 Tensor Core 2× 算力 |
+| H100 / H200 / Blackwell 生产集群 | **FP8 (W8A8 + FP8 KV Cache)** | 硬件原生加速 + 浮点大动态范围，工程心智成本最低 |
+| 32K~128K 超长上下文 KV 爆显存 | **FP8 KV Cache / KIVI (2~4 bit)** | 专项压缩随序列长度线性膨胀的动态缓存 |
 
-- W8A8
-- W4A8
+| 方法维度 | 代表技术 | 核心用途 |
+| --- | --- | --- |
+| PTQ | GPTQ / AWQ / SmoothQuant | 免重训快速部署（LLM 主流） |
+| QAT | Fake Quant + STE | 极致精度（端侧/小模型/原生低精度训练） |
+| Weight-Only | W4A16 / W8A16 | 省权重显存、提 Decode 带宽效率 |
+| W&A | W8A8 / FP8 | 提 Prefill 与大 Batch 计算吞吐 |
+| 粒度演进 | Per-Tensor → Per-Channel → Group-wise | 粒度越细越抗离群值，Group-128 是 INT4 黄金点 |
 
-含义：
-
-```
-Weight: INT8
-Activation: INT8
-```
-
-### 用途
-
-**追求极致推理性能。**
-
-因为：
-
-- Tensor Core 对 INT8 有专门加速。
-- 内存访问减少。
-
-常用于：
-
-- NVIDIA TensorRT
-- 数据中心推理服务
-
-### 难点
-
-Activation 难量化：
-
-- 动态变化。
-- Outlier。
-
-所以需要：
-
-- SmoothQuant
-- ZeroQuant
-
-------
-
-# 按粒度分类
-
-------
-
-## 5. Per-tensor Quantization
-
-### 用途
-
-简单快速量化。
-
-一个 tensor 一个 scale：
-
-```
-scale = max_value / 127
-```
-
-优点：
-
-- 实现简单。
-- 推理快。
-
-缺点：
-
-- 容易受 outlier 影响。
-
-使用：
-
-- 小模型。
-- 对精度要求不高的场景。
-
-------
-
-## 6. Per-channel Quantization
-
-### 用途
-
-提高权重量化精度。
-
-每个 channel 一个 scale：
-
-```
-channel0 -> scale0
-channel1 -> scale1
-...
-```
-
-优点：
-
-- 不同 channel 独立处理。
-- 减少 outlier 影响。
-
-常用于：
-
-- CNN。
-- Transformer Linear 权重量化。
-
-------
-
-## 7. Group-wise Quantization
-
-### 用途
-
-LLM INT4 量化主流方案。
-
-例如：
-
-每 128 个权重共享一个 scale：
-
-```
-weight:
-
-[128 values] -> scale0
-[128 values] -> scale1
-```
-
-优点：
-
-- 精度接近 FP16。
-- 存储开销低。
-
-代表：
-
-- GPTQ
-- AWQ
-
-------
-
-# 按精度分类
-
-------
-
-## 8. INT8 Quantization
-
-### 用途
-
-工业部署最成熟。
-
-特点：
-
-- 精度损失小。
-- 硬件支持好。
-
-应用：
-
-- TensorRT
-- ONNX Runtime
-- 推理服务器
-
-------
-
-## 9. INT4 Quantization
-
-### 用途
-
-LLM 部署主流。
-
-特点：
-
-- 显存降低约 4 倍。
-- 推理吞吐提升明显。
-
-代表：
-
-- GPTQ
-- AWQ
-- bitsandbytes NF4
-
-------
-
-## 10. FP8 Quantization
-
-### 用途
-
-新一代 GPU 推理/训练。
-
-例如：
-
-- NVIDIA Hopper H100
-- Blackwell
-
-特点：
-
-相比 INT：
-
-- 动态范围更大。
-- 更适合 Transformer。
-
-常见：
-
-- FP8 Training
-- FP8 Inference
-
-------
-
-# 面试总结表
-
-| 方法        | 主要用途     | 典型场景       |
-| ----------- | ------------ | -------------- |
-| PTQ         | 快速部署     | LLM 推理       |
-| QAT         | 极致精度     | 工业模型       |
-| Weight Only | 降低显存     | LLM 部署       |
-| W8A8        | 提升吞吐     | TensorRT 推理  |
-| Per-tensor  | 简单量化     | 小模型         |
-| Per-channel | 提升精度     | Linear/CNN     |
-| Group-wise  | LLM INT4     | GPTQ/AWQ       |
-| INT8        | 工业成熟方案 | 服务端推理     |
-| INT4        | 大模型压缩   | 消费级 GPU     |
-| FP8         | 新硬件加速   | H100/Blackwell |
-
-**一句话面试回答：**
-
-> LLM 推理中最常见的是 Weight Only INT4（GPTQ、AWQ），主要解决显存和带宽瓶颈；如果追求极致吞吐，会进一步做 W8A8 或 FP8，但需要解决激活量化和硬件适配问题。
+> **一句话面试回答**：LLM 推理中，中小并发与显存受限场景首选 **Weight-Only INT4（AWQ/GPTQ + Group-wise 128）** 解决容量和带宽墙；高并发算力受限场景选 **W8A8（SmoothQuant）** 或在 Hopper/Blackwell 硬件上直接采用原生 **FP8**，以极低校准成本兼顾大动态范围与 2× 算力加速。

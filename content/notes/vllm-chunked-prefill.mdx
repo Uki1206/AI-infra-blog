@@ -1,14 +1,22 @@
 ---
-title: "Chunked Prefill"
-subtitle: "LLM 推理主要有两个阶段："
+title: "Chunked Prefill：把长提示词切块交错调度，消灭 Decode 卡顿"
+subtitle: "当一条 4096 Token 的长 Prompt 突然闯进正在输出的 Decode Batch，为什么用户会感到明显卡顿？用 Token Budget 与交错调度把 TPOT 抖动彻底抚平。"
 date: "2026-09-24"
 topic: "Inference Engine"
-tags: ["vLLM","Inference Engine"]
+tags: ["vLLM", "Chunked Prefill", "Inference Engine", "Scheduling"]
 depth: "Architecture"
 readingTime: "9 min"
-featured: false
-summary: "LLM 推理主要有两个阶段："
+featured: true
+summary: "深入拆解 Chunked Prefill 如何将长 Prompt 切分为固定 Token Budget 小块并与 Decode 拼批执行，兼顾降低 TPOT 延迟抖动、吃满 GEMM 算力与 vLLM V1 统一调度。"
 ---
+
+<Callout type="insight" title="30 秒核心直觉：把「大货车」拆成「小快递」跟 Decode 拼车">
+  Prefill 一次算几千个词（Compute-bound，像一辆占满整条公路的慢速大货车），Decode 每步只算 1 个词（Memory-bound，像飞速穿梭的快递车）。如果直接把 4000 Token 的 Prefill 塞进 Batch，正在吐字的 Decode 用户全得干等半秒，**TPOT 出现刺眼尖刺**。
+  **Chunked Prefill** 把长 Prompt 切成 512 Token 一块，每步让 Decode 搭着一小块 Prefill 的便车一起跑——既彻底消除打字机卡顿，又顺手把 Decode 闲置的 Tensor Core 算力吃满！
+</Callout>
+
+<VllmEngineDiagram defaultTab="chunked" />
+
 ## 1. Chunked Prefill 解决什么问题
 
 LLM 推理主要有两个阶段：

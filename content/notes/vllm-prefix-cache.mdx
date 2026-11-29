@@ -1,329 +1,92 @@
 ---
-title: "Prefix Cache"
-subtitle: "实际 LLM 推理中，不同请求经常拥有大量相同的前缀，例如："
+title: "Prefix Cache：复用公共前缀 KV，把多轮对话 TTFT 压到极致"
+subtitle: "从因果注意力可复用原理、链式 Hash 命中流程、LRU 淘汰策略到与 SGLang RadixAttention 的结构对比，系统吃透前缀缓存。"
 date: "2026-09-24"
 topic: "Inference Engine"
-tags: ["vLLM","Inference Engine"]
+tags: ["vLLM", "Prefix Cache", "RadixAttention", "Inference Engine"]
 depth: "Architecture"
-readingTime: "6 min"
-featured: false
-summary: "实际 LLM 推理中，不同请求经常拥有大量相同的前缀，例如："
+readingTime: "8 min"
+featured: true
+summary: "深入解析 Automatic Prefix Caching (APC) 的底层因果不变性、与 PagedAttention 物理块的引用复用、链式 Hash 查表、引用计数+LRU 淘汰机制以及与 RadixAttention 的核心差异。"
 ---
-## 1. Prefix Cache 解决什么问题
 
-实际 LLM 推理中，不同请求经常拥有大量相同的前缀，例如：
+<Callout type="insight" title="30 秒核心直觉：别让 GPU 一遍遍重算同一段 System Prompt！">
+  实际线上服务中，成千上万条请求往往带着一模一样的 **2000 字 System Prompt、Few-Shot 案例或前 10 轮历史对话**。因为 Decoder 具有严格因果性（前面的词看不见后面的词），只要前缀 Token 完全相同，它们算出来的 KV Cache 就**逐比特一模一样**！
+  **Prefix Cache** 把这些算好的物理 KV Block 留在显存池里打上「链式 Hash 指纹」，后续请求只要前缀命中，直接把 Block Table 指针挂上去，**跳过绝大部分 Prefill 计算，首字延迟（TTFT）瞬间骤降**！
+</Callout>
 
-```
-System Prompt + 用户问题 A
-System Prompt + 用户问题 B
-System Prompt + 用户问题 C
-```
+<VllmEngineDiagram defaultTab="prefix" />
 
-或者多轮对话：
+## 一、为什么公共前缀的 KV Cache 可以 100% 复用？
 
-```
-历史对话 + 新问题 1
-历史对话 + 新问题 2
-```
+在自回归 Decoder 的因果掩码（Causal Mask）下，位置 $i$ 的隐藏状态和 $(K_i, V_i)$ **只取决于 $0 \sim i$ 的历史 Token**，与后面第 $i+1$ 个词是什么毫无关系：
 
-如果每个请求都重新对相同前缀执行一次 **Prefill**，会产生大量重复计算。
-
-Prefix Cache 的核心思想：
-
-> **把已经计算过的公共前缀 KV Cache 保存下来，后续请求如果拥有相同前缀，直接复用对应 KV Cache，跳过这部分 Prefill。**
-
-## 2. 为什么 KV Cache 可以复用？
-
-由于 Decoder Attention 具有因果性：
-
-```
-Token i 的 K / V
-只依赖 Token 0 ~ i
+```text
+Request A:  [System Prompt (Block 0, Block 1)] + [用户问题 A]
+Request B:  [System Prompt (Block 0, Block 1)] + [用户问题 B]
 ```
 
-因此如果两个请求的前缀 Token 完全相同：
+因此 `Block 0` 和 `Block 1` 算出来的 KV Cache 对 A 和 B 完全等价。只要把 A 算完的物理块保留下来，B 只需要把自己的 `Block Table` 指向同一组物理块，从 `Block 2`（用户问题 B）开始算 Prefill 即可！
 
-```
-Request A：
+---
 
-[A B C D] X X X
+## 二、vLLM Automatic Prefix Caching（APC）工作全流程
 
-Request B：
+vLLM 的 APC 直接建立在 PagedAttention 的物理块之上，核心数据结构是一张 **Hash Table（哈希表）**：
 
-[A B C D] Y Y Y
-```
+### 1. 链式 Hash 编码（绑定完整前缀）
+对每个已填满的完整 Block（如 16 个 Token），vLLM 计算其唯一指纹：
 
-那么：
-
-```
-[A B C D]
+```text
+block_hash = Hash(parent_block_hash, current_block_tokens, extra_keys)
 ```
 
-对应的 KV Cache 也完全相同。
+其中 `parent_block_hash` 是前一个 Block 的 Hash（`extra_keys` 可包含 LoRA ID、多模态图像 Hash 等防串扰键）。这样任意一个 Block 的 Hash 都唯一锁定了「**从第 0 个 Token 到当前 Block 末尾的完整前缀**」。
 
-所以可以：
+### 2. 命中与回退流程
+新请求到来后，按 `block_size` 切块并从左到右逐块算链式 Hash 查表：
 
-```
-             共享 KV Cache
-                  ↓
-             [A B C D]
-              ↙       ↘
-Request A： X X       Request B：Y Y
+```text
+旧请求已缓存： [Block A (Hit)] ─▶ [Block B (Hit)] ─▶ [Block C]
+新请求 Prompt：[Block A (Hit)] ─▶ [Block B (Hit)] ─▶ [Block D (Miss!)]
 ```
 
-只需要计算不同的后缀。
+- **命中前两块（Block A、B）**：直接复用对应物理块并 `ref_count += 1`，**完全跳过它们的 Prefill**；
+- **在第三块失配（Block D）**：由于后续块依赖 Block D，失配后不再继续查表，直接对 `Block D` 及之后的新后缀执行正常 Prefill，并在写满新 Block 后注册进哈希表供未来复用。
 
-## 3. 与 Paged Attention 的关系
+---
 
-Paged Attention 已经把 KV Cache 划分成固定大小的 **Block**：
+## 三、显存有限怎么淘汰？引用计数 + LRU 双层保护
 
-```
-请求的逻辑 KV Cache
+显存池不可能无限大，vLLM 用极简高效的 **「引用计数 + LRU 双向链表」** 管理缓存生命周期：
 
-Block 0 → Block 1 → Block 2
-```
+1. **正在使用的块（`ref_count > 0`）**：绝对不可淘汰；
+2. **请求结束归还的块（`ref_count == 0`）**：**不立刻清空数据**，而是移入「可淘汰空闲队列（Evictor LRU Queue）」尾部，保留它的 Hash 索引；
+3. **两种结局**：
+   - 若很快有新请求再次命中它 → 直接从空闲队列复活并 `ref_count = 1`（**Cache Hit！**）；
+   - 若显存池告急需要新块 → 从 LRU 队列头部弹出最久未使用的块，抹掉旧 Hash 并复写给新请求。
 
-Prefix Cache 可以让多个请求的 Block Table：
+---
 
-```
-Request A ─┐
-           ├──→ 同一个物理 KV Block
-Request B ─┘
-```
+## 四、vLLM Prefix Cache vs SGLang RadixAttention
 
-因此不需要复制 KV 数据，只需要让多个请求引用同一个物理 Block。
+两者目标完全一致，但底层索引数据结构各有侧重：
 
-可以理解为：
+| 对比维度 | vLLM Automatic Prefix Caching | SGLang RadixAttention |
+| --- | --- | --- |
+| **底层数据结构** | **Block 级 Hash Table**（链式 Hash） | **Radix Tree（压缩前缀树 / 基数树）** |
+| **匹配粒度** | 按完整 `block_size`（如 16 Token）对齐匹配 | **Token 级任意长度匹配**（无需整块对齐） |
+| **查表复杂度** | $O(1)$ 哈希查找，实现极简、内存开销极低 | 沿树边遍历匹配，天然表达树状分叉 |
+| **最擅长场景** | 固定 System Prompt、常规多轮对话、高吞吐在线服务 | 多分支 Agent、Tree-of-Thought、结构化并发采样 |
 
-```
-Paged Attention
-↓
-解决 KV Cache 怎么存、怎么管理
+---
 
-Prefix Cache
-↓
-解决已经计算过的 KV Cache 怎么复用
-```
+## 五、把 vLLM 三驾马车串成一张图
 
-## 4. vLLM 的 Automatic Prefix Caching
-
-vLLM 使用 **Hash** 自动判断两个请求是否拥有相同前缀。
-
-KV Cache 按 Block 划分：
-
-```
-Prompt：
-
-[Block 0][Block 1][Block 2][Block 3]
+```text
+PagedAttention        ──▶ 解决 KV Cache 怎么「省着存」（消除碎片）
+Prefix Cache (APC)    ──▶ 解决 KV Cache 怎么「重复用」（跳过重复 Prefill，暴降 TTFT）
+Continuous Batching   ──▶ 解决请求怎么「满载跑」（消除长度不一的空转气泡）
 ```
 
-每个完整 Block 都会计算 Hash：
-
-```
-block_hash =
-Hash(
-    parent_hash,
-    当前 Block 的 Tokens,
-    extra
-)
-```
-
-其中 `parent_hash` 是前一个 Block 的 Hash。
-
-因此：
-
-```
-Block 0 Hash
-      ↓
-Block 1 Hash
-      ↓
-Block 2 Hash
-```
-
-这种链式 Hash 保证：
-
-> **某个 Block 的 Hash 不仅代表当前 Block，还代表从序列开头到当前 Block 的完整前缀。**
-
-## 5. Prefix Cache 命中流程
-
-新请求到来：
-
-```
-Prompt 分成多个 Block
-        ↓
-计算 Block Hash
-        ↓
-查询 Prefix Cache
-```
-
-如果命中：
-
-```
-Cache Hit
-   ↓
-直接引用已有 KV Block
-   ↓
-跳过对应 Prefill
-```
-
-如果未命中：
-
-```
-Cache Miss
-   ↓
-正常 Prefill
-   ↓
-生成新的 KV Cache
-   ↓
-加入 Prefix Cache
-```
-
-例如：
-
-```
-旧请求：
-
-[Block A][Block B][Block C]
-
-新请求：
-
-[Block A][Block B][Block D]
-    ↑        ↑
-   Hit      Hit
-
-只需要计算 Block D
-```
-
-因此共享前缀越长、缓存命中率越高，节省的 Prefill 计算越多。
-
-## 6. 主要收益
-
-### ① 减少重复 Prefill
-
-相同的：
-
-```
-System Prompt
-Few-shot Examples
-历史对话
-```
-
-不需要重复计算。
-
-### ② 降低 TTFT
-
-Prefix Cache 命中后可以跳过大量 Prefill：
-
-```
-Prefill 时间 ↓
-     ↓
-Time To First Token（TTFT）↓
-```
-
-也就是用户能更快看到第一个生成 Token。
-
-### ③ 节省 GPU 计算资源
-
-减少重复 Attention / FFN 计算，使 GPU 可以处理更多请求。
-
-## 7. Cache 淘汰
-
-显存有限，不可能永久保存所有 KV Cache。
-
-vLLM 主要结合：
-
-```
-引用计数 + LRU
-```
-
-管理缓存。
-
-正在被请求使用的 Block：
-
-```
-ref_count > 0
-↓
-不能淘汰
-```
-
-请求结束后：
-
-```
-ref_count = 0
-↓
-暂时保留 KV
-↓
-以后可能再次命中
-```
-
-只有显存不足时，才优先淘汰长时间没有使用的 Block。
-
-## 8. 适合的场景
-
-Prefix Cache 对下面这些场景尤其有效：
-
-```
-共享 System Prompt
-Few-shot Prompt
-多轮对话
-长文档问答
-相同 Prompt 的多次采样
-```
-
-共同特点：
-
-> **大量请求拥有较长的相同前缀。**
-
-如果请求之间几乎不存在共享前缀，那么 Prefix Cache 的收益就比较有限。
-
-## 9. 和 RadixAttention 的关系
-
-两者目标相同：
-
-> **复用共享前缀的 KV Cache，减少重复 Prefill。**
-
-主要区别：
-
-```
-vLLM Prefix Cache
-↓
-Hash Table
-↓
-按 KV Block 匹配前缀
-
-
-SGLang RadixAttention
-↓
-Radix Tree（压缩前缀树）
-↓
-通过树结构管理共享前缀
-```
-
-RadixAttention 更自然地表示：
-
-```
-          公共 Prompt
-           /      \
-       分支 A      分支 B
-       /   \          \
-     A1    A2         B1
-```
-
-因此比较适合多轮对话、并行采样等具有明显**树状前缀共享**的场景。
-
-## 10. 一句话理解
-
-> **Prefix Cache = 把之前请求已经计算过的公共前缀 KV Cache 保存下来，后续请求遇到相同前缀时直接复用，从而跳过重复 Prefill，降低 TTFT 并提高推理吞吐量。**
-
-可以把前面三个技术放在一起理解：
-
-```
-Paged Attention
-→ KV Cache 怎么高效存
-
-Prefix Cache
-→ KV Cache 怎么重复利用
-
-Continuous Batching
-→ 请求怎么高效调度
-```
+> **面试一句话**：Prefix Cache 利用 Decoder 因果不变性，在 PagedAttention 物理块之上通过链式 Hash 缓存公共前缀的 KV Cache，并借助引用计数 + LRU 优雅管理淘汰；在共享 System Prompt、Few-Shot、长文档问答和多轮对话场景下，能直接跳过大量重复 Prefill，显著降低 TTFT 并释放 GPU 算力。

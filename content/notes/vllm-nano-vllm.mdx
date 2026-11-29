@@ -1,14 +1,26 @@
 ---
-title: "nano-vLLM：KV Cache 显存分配思考题"
-subtitle: "问题："
+title: "nano-vLLM 源码精讲：KV Cache 显存分配与 Block 估算三连问"
+subtitle: "围绕 `dtype` 变更、Tensor Parallel 切分与 `warmup_model()` 峰值测量三道硬核源码思考题，彻底吃透推理引擎如何算出 `num_kvcache_blocks`。"
 date: "2026-10-08"
 topic: "Inference Engine"
-tags: ["vLLM","Inference Engine"]
+tags: ["vLLM", "nano-vLLM", "KV Cache", "Tensor Parallel", "Inference Engine"]
 depth: "Architecture"
-readingTime: "14 min"
-featured: false
-summary: "问题："
+readingTime: "12 min"
+featured: true
+summary: "结合 nano-vLLM 真实代码公式，手把手推演 BF16→FP8、TP=1→TP=2 以及删除 warmup_model() 分别如何改变单块显存（分母）与可用显存池（分子），防止线上 CUDA OOM。"
 ---
+
+<Callout type="insight" title="先记住一个万能公式，下面三道硬核思考题全绕着它转">
+  无论是 vLLM 还是 nano-vLLM，启动时能分配出多少个物理 KV Block，本质上就是一道小学除法：
+  $$\text{num\_kvcache\_blocks} = \left\lfloor \frac{\text{可用于 KV Cache 的剩余显存（分子）}}{\text{单个 KV Block 占用的字节数（分母）}} \right\rfloor$$
+  - 改 `dtype`（BF16→FP8）和改 `TP`（1→2）都会让**分母减半**，且往往同时让**分子变大**（权重变小了），所以实际 Block 数通常**超过 2 倍**；
+  - 删掉 `warmup_model()` 会让引擎没测到前向激活峰值，导致**分子被高估**，看似多划了 Block，一跑大请求直接 **CUDA OOM**！
+</Callout>
+
+可以先用下面的交互式计算器调一调精度（FP16 / FP8 / INT4）和上下文长度，直观感受 KV Cache 显存随参数变化的幅度：
+
+<KVCacheCalculator />
+
 ## 问题 1：dtype 对 KV Cache Block 数量的影响
 
 **问题：**

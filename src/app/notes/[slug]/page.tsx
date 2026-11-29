@@ -18,6 +18,9 @@ import { AllReduceVisualizer } from "@/components/mdx/allreduce-visualizer";
 import { FlashAttentionDiagram } from "@/components/mdx/flash-attention-diagram";
 import { ParallelismTopologyDiagram } from "@/components/mdx/parallelism-topology-diagram";
 import { QuantizationSpectrumDiagram } from "@/components/mdx/quantization-spectrum-diagram";
+import { OutlierScalingDiagram } from "@/components/mdx/outlier-scaling-diagram";
+import { SpeculativeDecodingDiagram } from "@/components/mdx/speculative-decoding-diagram";
+import { VllmEngineDiagram } from "@/components/mdx/vllm-engine-diagram";
 import { MdxImage } from "@/components/mdx/mdx-image";
 import { getRelatedInterviewsForNote } from "@/lib/interview-links";
 
@@ -39,6 +42,9 @@ const mdxComponents = {
   FlashAttentionDiagram,
   ParallelismTopologyDiagram,
   QuantizationSpectrumDiagram,
+  OutlierScalingDiagram,
+  SpeculativeDecodingDiagram,
+  VllmEngineDiagram,
   img: MdxImage,
   h2: ({ children, ...props }: ComponentPropsWithoutRef<"h2">) => {
     const id = slugifyHeading(getTextFromNode(children));

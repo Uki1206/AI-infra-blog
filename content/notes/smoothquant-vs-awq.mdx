@@ -1,133 +1,113 @@
 ---
 title: "SmoothQuant 与 AWQ：等价缩放与显著通道保护对比"
-subtitle: "SmoothQuant 和 AWQ 都是同时缩放 activation 和 weight，只是缩放的“目标”不同。"
+subtitle: "两者用着一模一样的数学恒等式 XW = (X·S⁻¹)(S·W)，为什么一个面向 W8A8、一个面向 W4A16？一张交互图与手算例子彻底讲透。"
 date: "2026-10-11"
 topic: "Quantization"
-tags: ["Quantization","Model Compression"]
+tags: ["Quantization", "Model Compression", "SmoothQuant", "AWQ"]
 depth: "Deep Dive"
-readingTime: "4 min"
-featured: false
-summary: "SmoothQuant 和 AWQ 都是同时缩放 activation 和 weight，只是缩放的“目标”不同。"
+readingTime: "7 min"
+featured: true
+summary: "深入对比 SmoothQuant 与 AWQ 在等价缩放上的方向差异、Scale 选择依据、LayerNorm 零开销融合技巧及工程选型建议。"
 ---
-> <strong>SmoothQuant 和 AWQ 都是同时缩放 activation 和 weight，只是缩放的“目标”不同。</strong>
 
-它们都利用同一个等价变换：
+<Callout type="insight" title="一句话先抓住核心区别">
+  SmoothQuant 和 AWQ 用的是**同一个数学魔术**——给激活和权重同时乘一对互为倒数的缩放因子，保证矩阵乘结果不变。区别在于**发力方向完全相反**：
+  - **SmoothQuant（面向 W8A8）**：激活太难量化了，故意把激活离群通道**缩小**，把难度甩锅给静态权重；
+  - **AWQ（面向 W4A16）**：激活本来就是 FP16 根本不用量化，它故意把 1% 最重要的权重通道**放大**，让重要权重在 INT4 里分到更密的刻度、减少舍入误差！
+</Callout>
 
-$$XW=(XS)(S^{-1}W)$$
+它们共同依赖同一个通道级等价变换：
 
-也就是说：
+$$XW = (X \cdot \operatorname{diag}(s)^{-1})(\operatorname{diag}(s) \cdot W)$$
 
-- 一边乘 $S$
-- 另一边乘 $S^{-1}$
+- 左边激活矩阵的每个通道 $j$ 除以 $s_j$；
+- 右边权重矩阵对应的行 $j$ 乘以 $s_j$；
+- 相乘时 $s_j^{-1} \cdot s_j = 1$ 严格抵消，**前向数学输出完全等价**。
 
-保证模型输出不变。
+<OutlierScalingDiagram defaultTab="smoothquant" />
 
-------
+---
 
-## SmoothQuant
+## 一、SmoothQuant：面向 W8A8 的「削峰填谷」
 
-它**关注 activation 的问题**。
+SmoothQuant 解决的核心痛点是：**激活（Activation）有极端离群通道，导致 W8A8 崩塌，而权重（Weight）本身非常平滑**。
 
-原始：
+假设某层激活 $X$ 和权重 $W$ 的通道最大幅值如下：
 
-$$XW$$
-
-因为 activation 有 outlier：
-
-```
-X:
-[0.1,0.2,50,0.3]
-          ↑
-       outlier
+```text
+原始激活 X 各通道最大值： [0.1,  0.2,  50.0,  0.3]   ← 通道 3 存在 50.0 离群尖峰！
+原始权重 W 各通道最大值： [0.5,  0.5,   0.5,  0.5]   ← 权重非常平滑
 ```
 
-SmoothQuant 做：
+SmoothQuant 按迁移超参数 $\alpha \in [0, 1]$（典型取 $\alpha = 0.5$）构造平滑因子：
 
-$$X'=XS$$
+$$s_j = \frac{\max(|X_j|)^\alpha}{\max(|W_j|)^{1-\alpha}}$$
 
-让：
+对通道 3（$X=50, W=0.5$），算得 $s_3 = \sqrt{50 / 0.5} = 10$：
+- 激活除以 $10$：$50.0 \rightarrow 5.0$（尖峰直接砍掉 10 倍，INT8 轻松装下）；
+- 权重乘以 $10$：$0.5 \rightarrow 5.0$（权重静态离线校准，轻松承受）。
 
-```
-X:
-[0.1,0.2,50,0.3]
-
-变成：
-
-X':
-[0.5,0.8,5,1]
+```text
+平滑后 X' = X · S⁻¹ ： [0.5,  0.8,   5.0,  1.0]   ← 动态范围大幅收敛
+平滑后 W' = S · W   ： [0.1,  0.12,  5.0,  0.15]  ← 两者难度均衡，都能无痛 INT8
 ```
 
-降低 activation range。
+> **核心本质**：SmoothQuant 不是消灭离群值，而是把激活的量化难度「匀一半」给原本很轻松的权重，让 `X'` 和 `W'` 同时对 INT8 友好。
 
-同时：
+---
 
-$$W'=S^{-1}W$$
+## 二、AWQ：面向 W4A16 的「重点保护 1% 显著权重」
 
-把尺度转移给 weight。
+AWQ（Activation-aware Weight Quantization）的场景完全不同：它做的是 **W4A16（仅权重量化到 INT4，激活保持 FP16）**。
 
-所以：
+AWQ 论文发现了一个极其反直觉的事实：**并不是权重数值本身大的通道最重要，而是「对应的输入激活幅值大」的权重通道最重要！**
 
-> **SmoothQuant 是缩放 activation，但本质是通过同时调整 weight，把 activation 的量化难度迁移走。**
-
-------
-
-## AWQ
-
-AWQ 关注的是：
-
-> 哪些 weight channel 对模型输出敏感。
-
-它同样：
-
-$$X'=XS$$
-
-$$W'=S^{-1}W$$
-
-但是 scale 的选择依据不同。
-
-它观察：
-
-某些 activation channel 很重要：
-
-```
-activation:
-
-channel1  0.1
-channel2  0.2
-channel3  20   <- 重要
-channel4  0.3
+```text
+输入激活 X：
+  channel 1:  0.1
+  channel 2:  0.2
+  channel 3: 20.0   ← 激活很大！哪怕 W3 量化误差只有 0.01，乘以 20 也会变成 0.2 的输出大误差！
+  channel 4:  0.3
 ```
 
-对应的 weight channel：
+如果为了保护这 1% 的显著权重（Channel 3）而单独保留 FP16，就会破坏矩阵规整性、拖慢 GPU Kernel。AWQ 的绝妙之处在于**用缩放代替混合精度**：
 
-```
-W:
+1. 将显著通道的权重**放大** $s_3 > 1$ 倍：$W'_3 = s_3 \cdot W_3$；
+2. 对应的 FP16 激活**缩小** $s_3$ 倍：$X'_3 = X_3 / s_3$。
 
-channel1
-channel2
-channel3  <- 重点保护
-channel4
-```
+**为什么把权重放大 $s$ 倍就能降低量化误差？**
+在 Group-wise INT4 量化中，如果整组（比如 128 个权重）的最大值没有因为 $W'_3$ 而大幅增长，整组步长 $\Delta$ 基本不变，而放大后的显著权重 $s_3 W_3$ 舍入误差仍然不超过 $\Delta / 2$；反量化除以 $s_3$ 还原后，**实际相对误差直接缩小为原来的 $\frac{1}{s_3}$**！
 
-AWQ调整 scale，让这个 weight channel 更容易量化。
+<Callout type="tip" title="AWQ 为什么不把 s 设得无限大？">
+  如果 $s_3$ 太大，Channel 3 会反向变成新的离群权重，把同一 Group 里其他 127 个普通权重的步长 $\Delta$ 撑爆！因此 AWQ 会在极小校准集上通过网格搜索找一个平衡点 $s = s_X^\alpha$（$\alpha \in [0, 1]$），让整组输出重构误差 $\|Q(W \cdot s)(s^{-1}X) - WX\|_2$ 最小。
+</Callout>
 
-所以：
+---
 
-> <strong>AWQ 不是简单“缩放权重”，而是通过缩放 activation 来间接调整 weight 的分布，最终目的是保护重要 weight channel。</strong>
+## 三、工程神技：缩放因子 $S$ 推理时几乎「零开销」
 
-------
+你可能会问：推理时每次都要多算一次 $X' = X \cdot S^{-1}$，不会拖慢速度吗？
 
-## 最简单记忆：
+**不会！** 因为 Transformer 中绝大多数 Linear 层（QKV 投影、MLP 的 Gate/Up 投影）前面都紧挨着 **RMSNorm / LayerNorm**：
+- 只需要离线把 $S^{-1}$ 直接乘进前一层 Norm 的仿射缩放参数 $\gamma$ 里（$\gamma' = \gamma \odot S^{-1}$）；
+- 把 $S$ 直接乘进当前 Linear 层的权重矩阵里（$W' = S \cdot W$）；
+- 推理时**完全不增加任何额外算子**，连一次额外的显存读写都没有！
 
-|             | 关注谁             | scale怎么选                        | 最终目的                 |
-| ----------- | ------------------ | ---------------------------------- | ------------------------ |
-| SmoothQuant | activation outlier | 根据 activation 最大值             | 让 activation 更容易量化 |
-| AWQ         | weight channel     | 根据 activation 对 weight 的重要性 | 让 weight 更容易量化     |
+---
 
-------
+## 四、一张表彻底记死 SmoothQuant vs AWQ
 
+| 对比维度 | SmoothQuant | AWQ |
+| --- | --- | --- |
+| **目标量化格式** | **W8A8**（权重+激活同时 INT8） | **W4A16**（仅权重 INT4，激活保持 FP16） |
+| **核心瓶颈** | 激活离群值导致 INT8 激活精度崩塌 | 4-bit 权重量化对 1% 显著通道太粗糙 |
+| **数学变换** | $X' = X \cdot S^{-1},\ W' = S \cdot W$ | $X' = X \cdot S^{-1},\ W' = S \cdot W$ |
+| **Scale $S$ 选择依据** | 根据激活与权重的通道最大值平滑迁移（$\alpha \approx 0.5$） | 根据激活均值锁定显著权重，网格搜索最小输出误差 |
+| **主要收益** | 触发 INT8 Tensor Core，提升高并发 **Compute-bound 吞吐** | 权重显存减至 1/4，突破低并发 **Decode 访存带宽墙** |
+| **代表推理框架** | TensorRT-LLM、vLLM (W8A8) | vLLM (Marlin INT4 Kernel)、AutoAWQ、SGLang |
 
+---
 
-总结：
+## 五、面试 30 秒速答
 
-> SmoothQuant 和 AWQ 都对 activation 和 weight 做等价缩放，区别在于 SmoothQuant 的 scaling factor 用于平滑 activation outlier，而 AWQ 的 scaling factor 用于保护量化敏感的 weight channel。
+> **面试一句话**：SmoothQuant 和 AWQ 都利用了 $XW = (XS^{-1})(SW)$ 的通道等价缩放，并且都能把 $S^{-1}$ 融进前一层 LayerNorm 实现零推理开销。核心区别在于目的和场景：**SmoothQuant 面向 W8A8**，通过缩小激活离群通道把量化难度迁移给权重；**AWQ 面向 W4A16**，利用激活幅值定位 1% 显著权重通道并刻意放大它，从而在不引入混合精度 Kernel 的前提下保护关键权重精度。

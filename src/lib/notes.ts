@@ -44,7 +44,7 @@ function resolveNoteTier(data: Record<string, unknown>, content: string): NoteTi
     return data.tier;
   }
   const hasInteractiveDiagram =
-    /<KVCacheCalculator|<AllReduceVisualizer|<FlashAttentionDiagram|<ParallelismTopologyDiagram|<QuantizationSpectrumDiagram/.test(
+    /<KVCacheCalculator|<AllReduceVisualizer|<FlashAttentionDiagram|<ParallelismTopologyDiagram|<QuantizationSpectrumDiagram|<OutlierScalingDiagram|<SpeculativeDecodingDiagram|<VllmEngineDiagram/.test(
       content
     );
   const hasVisual = hasInteractiveDiagram || /!\[|<MdxImage/.test(content);

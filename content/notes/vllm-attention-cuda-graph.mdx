@@ -1,14 +1,24 @@
 ---
-title: "Attention 后端与 CUDA Graph 优化"
-subtitle: "前面的："
+title: "Attention 后端与 Piecewise CUDA Graph：压榨 GPU 单步执行延迟"
+subtitle: "从 FlashAttention/FlashInfer/FlashMLA 后端选型，到用 CUDA Graph 消灭 Python 发射开销，再到 vLLM V1 Piecewise CUDA Graph 的切图巧思。"
 date: "2026-09-24"
 topic: "Inference Engine"
-tags: ["CUDA Graph","FlashAttention","vLLM","Inference Engine"]
+tags: ["CUDA Graph", "FlashAttention", "torch.compile", "vLLM", "Inference Engine"]
 depth: "Architecture"
-readingTime: "15 min"
-featured: false
-summary: "前面的："
+readingTime: "14 min"
+featured: true
+summary: "全景拆解 vLLM 执行层三大加速支柱：Attention Backend 算子特化、CUDA Graph 消除 CPU Kernel Launch 瓶颈、torch.compile 算子融合以及 Piecewise CUDA Graph 动态切图机制。"
 ---
+
+<Callout type="insight" title="30 秒核心直觉：执行层优化的三把手术刀">
+  当显存管理（PagedAttention）和调度（Continuous Batching / Chunked Prefill）都做好后，决定单个 Step 跑多快的就是执行层三剑客：
+  1. **Attention Backend（FlashAttention / FlashInfer / FlashMLA）**：让最重的注意力算子在 GPU 上贴近硬件极限运行；
+  2. **CUDA Graph**：把几百个小 Kernel 录制为一张静态图一次发射，彻底消除 Decode 阶段 CPU/Python 调度比 GPU 计算还慢的尴尬；
+  3. **Piecewise CUDA Graph（vLLM V1 核心创新）**：只在动态变化最剧烈的 Attention 处切开，其余规整线性层/Norm/FFN 照常走 CUDA Graph 重放，兼得极致低延迟与 Chunked Prefill 灵活性！
+</Callout>
+
+<VllmEngineDiagram defaultTab="chunked" />
+
 ## 1. 这部分主要解决什么问题？
 
 前面的：

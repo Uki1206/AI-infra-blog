@@ -1,224 +1,71 @@
 ---
-title: "Continuous Batching"
-subtitle: "传统推理通常使用 Static Batching（静态批处理）。"
+title: "Continuous Batching：用 Iteration-Level 调度消灭 GPU 空转气泡"
+subtitle: "从「餐厅翻台」直觉看懂为什么 Static Batching 会被最长请求拖死，以及 Continuous Batching 如何与 PagedAttention 联手把吞吐翻倍。"
 date: "2026-09-24"
 topic: "Inference Engine"
-tags: ["vLLM","Inference Engine"]
+tags: ["vLLM", "Inference Engine", "Continuous Batching", "Scheduling"]
 depth: "Architecture"
-readingTime: "4 min"
-featured: false
-summary: "传统推理通常使用 Static Batching（静态批处理）。"
+readingTime: "6 min"
+featured: true
+summary: "详解 Static Batching 的木桶效应气泡问题、Iteration-Level 动态调度机制、抢占（Preemption）与 Recompute/Swap 权衡，以及与 PagedAttention 的协同关系。"
 ---
-## 1. Continuous Batching 解决什么问题
 
-传统推理通常使用 <strong>Static Batching（静态批处理）</strong>。
+<Callout type="insight" title="30 秒核心直觉：餐厅等齐人再翻台 vs 吃饱立刻翻台">
+  **Static Batching（静态批处理）** 像是一家死板的餐厅：一桌坐 3 个客人（A、B、C），哪怕 B 吃 20 分钟就结账了，椅子也必须空着干等吃到 100 分钟的 A 吃完，整桌才能换下一批客人——GPU 大量算力全浪费在空转气泡里。
+  **Continuous Batching（连续批处理）** 则把调度粒度从「整批请求结束」细化到「**每一个 Token Step**」：每吐完 1 个词就检查一次，谁吐出 `<EOS>` 谁立刻离场，等待队列里的新请求下一毫秒立刻补位上桌！
+</Callout>
 
-假设同时处理三个请求：
+<VllmEngineDiagram defaultTab="batching" />
 
-```
-A：生成 100 Token
-B：生成 20 Token
-C：生成 50 Token
-```
+## 一、Static Batching 的致命痛点：木桶效应
 
-组成 Batch 后：
+假设一个 Batch 里同时进来 3 条长度悬殊的请求：
+- `Req A`：需要生成 **100** 个 Token
+- `Req B`：只需要生成 **20** 个 Token
+- `Req C`：需要生成 **50** 个 Token
 
-```
-Step 1
-A B C
+在传统 Static Batching 中，GPU 必须把它们绑在一起走到最后：
+- 第 `1~20` 步：`[A, B, C]` 满载运行；
+- 第 `21~50` 步：`B` 已结束，但只能用 Padding 空占位 `[A, -, C]`；
+- 第 `51~100` 步：`[A, -, -]`，**高达 2/3 的槽位都在白白空转**！
 
-Step 2
-A B C
+实际统计下来，3 条请求有效计算量是 `100 + 20 + 50 = 170` 步，但 Static Batching 占用了 `3 × 100 = 300` 个槽位步——**接近一半的 GPU 吞吐直接蒸发**。
 
-...
+---
 
-Step 20
-A B C
-```
+## 二、Continuous Batching（Iteration-Level Scheduling）核心流水
 
-此时 B 已经结束，但传统 Batch 往往要等其他请求：
+Continuous Batching（最早在 **Orca** 论文中提出，被 **vLLM / SGLang / TensorRT-LLM** 全面落地）把调度循环改造成「步进式流水线」：
 
-```
-Step 21
-A - C
+1. **执行 1 步 Forward**：对当前 Running Batch 中所有活跃序列各生成 1 个新 Token；
+2. **即时出队（Evict）**：检查本步是否有序列生成 `<EOS>` 或达到 `max_tokens`，若有则立刻移出 Batch 并归还其物理 KV Blocks；
+3. **即时入队（Admit）**：只要显存池（KV Blocks）和 Token 预算还有富余，立刻从 Waiting 队列挑出新请求（如 `Req D`、`Req E`）插入空位；
+4. **进入下一步**：Batch 成员动态变化（`[A, B, C] → [A, C, D] → [A, D, E]`），GPU 几乎全程满载。
 
-...
+---
 
-Step 50
-A - -
+## 三、工程落地时绕不开的两个关键问题
 
-...
+### 1. 不同请求的序列长度、阶段（Prefill vs Decode）不同，怎么拼进同一个 Batch？
+- **线性层（QKV 投影、FFN）**：只看总 Token 数，天然可以把不同序列的 Token 拼成一维连续矩阵一起算 GEMM（Ragged Batching / Varlen）；
+- **Attention 层**：每条序列的历史长度不同、KV Block 位置不同，通过 **PagedAttention / FlashAttention Varlen** 算子传入每条序列的 `seq_lens` 和 `block_table`，在同一个 Kernel 内按序列独立寻址计算。
 
-Step 100
-A
-```
+### 2. 显存快爆了怎么办？（Preemption 抢占机制）
+由于无法预知每条请求最终会吐多少个词，动态放进来的请求可能在运行中途把物理 KV Block 池吃光。此时 vLLM 调度器会触发 **Preemption（抢占，默认踢掉最晚进入的请求）**：
+- **Recompute（重算，vLLM 默认）**：直接释放被抢占请求的 KV Block，把「原始 Prompt + 已生成 Token」拼成新 Prompt 放回 Waiting 队列，等显存空出来再一次性 Prefill 恢复；
+- **Swap（换出到 CPU 内存）**：把它的 KV Block 异步拷贝到 Host RAM，显存宽裕时再拷回 GPU（依赖 PCIe 带宽，现代高速重算场景下 Recompute 往往更划算）。
 
-GPU 中很多计算位置被浪费。
+---
 
-Continuous Batching 的目标就是：
+## 四、Continuous Batching 与 PagedAttention 的黄金搭档
 
-> **请求完成后立即移出 Batch，并马上加入新的请求。**
+| 组件 | 解决的核心维度 | 离开对方会怎样？ |
+| --- | --- | --- |
+| **Continuous Batching** | **时间维调度**：消除请求长短不一造成的算力气泡 | 没有 PagedAttention 时，动态进出请求会制造大量显存碎片，Batch Size 根本涨不上去 |
+| **PagedAttention** | **空间维显存**：按需分页分配 KV Cache，碎片 < 4% | 没有 Continuous Batching 时，省出来的显存只能静态等整批跑完，吞吐提不上去 |
 
-## 2. 核心思想
+---
 
-传统 Static Batching：
+## 五、面试 30 秒速答
 
-```
-Batch 形成
-   ↓
-整个 Batch 执行完成
-   ↓
-下一批请求
-```
-
-Continuous Batching：
-
-```
-每完成一次 Decode Step
-        ↓
-检查哪些请求已经完成
-        ↓
-移除完成请求
-        ↓
-加入新的等待请求
-        ↓
-继续下一步 Decode
-```
-
-因此 Batch 是不断动态变化的。
-
-## 3. 示例
-
-初始：
-
-```
-Batch:
-
-A
-B
-C
-```
-
-经过若干 Decode Step 后 B 完成：
-
-```
-A
-C
-```
-
-立即加入新请求 D：
-
-```
-A
-C
-D
-```
-
-C 完成后：
-
-```
-A
-D
-```
-
-再加入 E：
-
-```
-A
-D
-E
-```
-
-因此 GPU 不需要等待整个 Batch 中最慢的请求结束。
-
-## 4. 主要特点
-
-### ① 请求可以动态加入和退出 Batch
-
-Batch 不再固定：
-
-```
-[A B C]
-   ↓
-[A C D]
-   ↓
-[A D E]
-```
-
-所以也叫：
-
-> **Iteration-Level Scheduling**
-
-即每一次 Decode Iteration 都可以重新调度请求。
-
-### ② 提高 GPU 利用率
-
-请求完成后立即补充新请求：
-
-```
-空闲 Slot
-   ↓
-新请求加入
-   ↓
-GPU 持续工作
-```
-
-减少空闲计算资源。
-
-### ③ 提高系统吞吐量
-
-相同 GPU 可以在单位时间内处理更多请求：
-
-```
-Throughput ↑
-GPU Utilization ↑
-```
-
-因此 Continuous Batching 是现代 LLM Serving 系统的重要技术。
-
-### ④ 非常适合自回归生成
-
-LLM Decode 阶段每一步通常只生成一个 Token：
-
-```
-Token 1
-Token 2
-Token 3
-...
-```
-
-每生成一个 Token 就天然产生一次调度机会，因此非常适合 Continuous Batching。
-
-## 5. 和 Paged Attention 的关系
-
-两者解决的问题不同：
-
-```
-Paged Attention
-↓
-解决 KV Cache 显存管理问题
-
-Continuous Batching
-↓
-解决请求调度和 GPU 利用率问题
-```
-
-但它们可以很好地配合：
-
-```
-Paged Attention
-      +
-Continuous Batching
-      ↓
-更高显存利用率
-      +
-更高 GPU 利用率
-      ↓
-更高 LLM Serving 吞吐量
-```
-
-这也是 **vLLM** 等推理框架的重要设计思想。
-
-## 6. 一句话理解
-
-> **Continuous Batching = 每个 Decode Step 都重新组织 Batch，完成的请求立即退出，新请求立即加入，从而避免等待整个 Batch 结束，提高 GPU 利用率和推理吞吐量。**
+> **面试一句话**：Continuous Batching（Iteration-Level Scheduling）把调度粒度从「整批请求」缩小到「单个 Decode Step」，任一请求生成 `<EOS>` 立刻退出并释放 KV 块，等待队列中的新请求立刻补位，彻底消除 Static Batching 的木桶气泡；与 PagedAttention 结合后，分别在时间和空间维度把 GPU 吞吐推到极限。
