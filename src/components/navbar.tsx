@@ -10,7 +10,8 @@ import { ScrambleText } from "@/components/scramble-text";
 import { cn } from "@/lib/utils";
 
 const NAV_ITEMS = [
-  { href: "/", label: "首页" },
+  { href: "/", label: "开场" },
+  { href: "/home", label: "主页" },
   { href: "/notes", label: "深度笔记" },
   { href: "/interview", label: "面试题库" },
   { href: "/about", label: "关于" },
