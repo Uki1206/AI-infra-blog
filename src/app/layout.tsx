@@ -58,7 +58,7 @@ export default function RootLayout({
       type: "page" as const,
       title: `${q.id} · ${q.title}`,
       subtitle: `${q.companies.join(" / ")} · ${q.topics.join(" / ")}`,
-      href: `/interview#${q.id}`,
+      href: `/interview?q=${encodeURIComponent(q.id)}`,
       badge: q.topics[0] ?? "Interview",
     })),
     {

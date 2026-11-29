@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { usePathname } from "next/navigation";
 
 interface BusPacket {
   gx: number;
@@ -65,9 +66,12 @@ function rgba(rgb: [number, number, number], a: number): string {
 }
 
 export function SiliconFieldCanvas() {
+  const pathname = usePathname();
+  const isPortalHome = pathname === "/";
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
+    if (isPortalHome) return;
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext("2d");
@@ -435,7 +439,9 @@ export function SiliconFieldCanvas() {
       document.removeEventListener("mouseleave", onPointerLeave);
       reducedMotionQuery.removeEventListener("change", onReducedMotionChange);
     };
-  }, []);
+  }, [isPortalHome]);
+
+  if (isPortalHome) return null;
 
   return (
     <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-0 overflow-hidden">

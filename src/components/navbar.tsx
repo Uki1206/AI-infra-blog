@@ -47,8 +47,17 @@ export function Navbar() {
     return pathname === href || pathname.startsWith(`${href}/`);
   };
 
+  const isPortalHome = pathname === "/";
+
   return (
-    <header className="sticky top-0 z-40 w-full border-b border-hairline bg-page/80 backdrop-blur-md">
+    <header
+      className={cn(
+        "z-40 w-full transition-colors",
+        isPortalHome
+          ? "fixed top-0 left-0 right-0 border-b border-transparent bg-transparent"
+          : "sticky top-0 border-b border-hairline bg-page/80 backdrop-blur-md"
+      )}
+    >
       <div className="mx-auto flex h-14 max-w-6xl items-center justify-between px-4 sm:px-6">
         <Link href="/" className="group flex items-center gap-2.5 text-sm font-medium tracking-tight">
           <TensorMark />
