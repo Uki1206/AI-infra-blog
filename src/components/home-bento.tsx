@@ -1,22 +1,26 @@
 "use client";
 
 import Link from "next/link";
-import { motion } from "motion/react";
 import { ArrowUpRight, BookOpenCheck, Layers, Sparkles, Zap } from "lucide-react";
 import { SpotlightCard } from "@/components/spotlight-card";
 import { withBasePath } from "@/lib/paths";
 import type { NoteMeta } from "@/lib/notes";
 
-interface TopicSummary {
-  topic: string;
-  count: number;
-  desc: string;
+interface RoadmapSummary {
+  id: string;
+  code: string;
+  phase: string;
+  title: string;
+  prerequisites: string[];
+  noteCount: number;
+  coveredSubtopics: number;
+  totalSubtopics: number;
 }
 
 interface HomeBentoProps {
   dflashNote?: NoteMeta;
   dsparkNote?: NoteMeta;
-  topicSummaries: TopicSummary[];
+  roadmapSummaries: RoadmapSummary[];
   interviewCount: number;
   sessionCount: number;
 }
@@ -24,7 +28,7 @@ interface HomeBentoProps {
 export function HomeBento({
   dflashNote,
   dsparkNote,
-  topicSummaries,
+  roadmapSummaries,
   interviewCount,
   sessionCount,
 }: HomeBentoProps) {
@@ -117,43 +121,72 @@ export function HomeBento({
       )}
 
       {/* 2. Knowledge Matrix + Interview Column Teaser */}
-      <motion.section
-        initial={{ opacity: 0, y: 14 }}
-        whileInView={{ opacity: 1, y: 0 }}
-        viewport={{ once: true, margin: "-60px" }}
-        transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
-        className="grid gap-5 md:grid-cols-12"
-      >
-        {/* Domain Knowledge Matrix (8 cols) */}
-        <SpotlightCard className="md:col-span-8" tiltStrength={5.5}>
-          <div className="flex h-full flex-col justify-between p-6">
+      <section className="grid gap-5 md:grid-cols-12">
+        {/* Ordered AI Infra Learning Roadmap (8 cols) */}
+        <SpotlightCard className="md:col-span-8" tiltStrength={4.5}>
+          <div className="flex h-full flex-col justify-between p-5 sm:p-6">
             <div>
-              <div className="mb-4 flex items-center justify-between">
+              <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-1.5 font-mono text-xs font-semibold text-ink">
                   <Layers className="h-3.5 w-3.5 text-accent" />
-                  四大知识板块
+                  AI Infra 学习路线大纲 · Stage 01 → 08
                 </span>
-                <Link href="/notes" className="font-mono text-[11px] text-ink-muted hover:text-ink transition-colors">
-                  检索全部 →
+                <Link
+                  href="/notes?view=roadmap"
+                  className="font-mono text-[11px] text-ink-muted hover:text-accent transition-colors"
+                >
+                  查看完整大纲与待补模块 →
                 </Link>
               </div>
 
-              <div className="grid gap-3 sm:grid-cols-2">
-                {topicSummaries.map((item) => (
-                  <Link
-                    key={item.topic}
-                    href={`/notes?topic=${encodeURIComponent(item.topic)}`}
-                    className="group/item rounded-xl border border-hairline bg-recessed/55 p-3.5 transition-colors hover:border-hairline-strong hover:bg-recessed"
-                  >
-                    <div className="flex items-center justify-between font-mono text-[11px]">
-                      <span className="font-semibold text-ink group-hover/item:text-accent transition-colors">
-                        {item.topic}
-                      </span>
-                      <span className="text-telemetry tabular-nums">{item.count} 篇</span>
-                    </div>
-                    <p className="mt-1 text-[11px] leading-relaxed text-ink-secondary">{item.desc}</p>
-                  </Link>
-                ))}
+              <div className="grid gap-2.5 sm:grid-cols-2">
+                {roadmapSummaries.map((stage) => {
+                  const hasNotes = stage.noteCount > 0;
+                  return (
+                    <Link
+                      key={stage.id}
+                      href={`/notes?view=roadmap&stage=${encodeURIComponent(stage.id)}`}
+                      className={`group/item rounded-xl border p-3 transition-colors ${
+                        hasNotes
+                          ? "border-hairline bg-recessed/55 hover:border-hairline-strong hover:bg-recessed"
+                          : "border-dashed border-hairline bg-recessed/25 hover:border-hairline-strong hover:bg-recessed/45"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2 font-mono text-[10px]">
+                        <span className="inline-flex items-center gap-1.5">
+                          <span className="rounded bg-surface px-1.5 py-0.5 font-semibold text-accent border border-hairline">
+                            {stage.code}
+                          </span>
+                          <span className="text-ink-muted">{stage.phase}</span>
+                        </span>
+                        <span
+                          className={`rounded px-1.5 py-0.5 tabular-nums ${
+                            hasNotes
+                              ? "bg-telemetry-soft text-telemetry"
+                              : "bg-surface text-ink-muted border border-dashed border-hairline"
+                          }`}
+                        >
+                          {hasNotes ? `${stage.noteCount} 篇` : "0 篇 · 待补"}
+                        </span>
+                      </div>
+
+                      <div className="mt-1.5 text-xs font-semibold text-ink group-hover/item:text-accent transition-colors line-clamp-1">
+                        {stage.title}
+                      </div>
+
+                      <div className="mt-1 flex items-center justify-between font-mono text-[10px] text-ink-muted">
+                        <span>
+                          {stage.prerequisites.length > 0
+                            ? `前置: ${stage.prerequisites.join(" + ")}`
+                            : "前置: 无（起点）"}
+                        </span>
+                        <span className="tabular-nums">
+                          {stage.coveredSubtopics}/{stage.totalSubtopics} 节
+                        </span>
+                      </div>
+                    </Link>
+                  );
+                })}
               </div>
             </div>
           </div>
@@ -187,7 +220,7 @@ export function HomeBento({
             </div>
           </Link>
         </SpotlightCard>
-      </motion.section>
+      </section>
     </div>
   );
 }

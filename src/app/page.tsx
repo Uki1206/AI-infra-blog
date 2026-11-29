@@ -5,28 +5,26 @@ import { SpeculativeRaceStrip } from "@/components/speculative-race-strip";
 import { HomeBento } from "@/components/home-bento";
 import { KnowledgeConstellation } from "@/components/knowledge-constellation";
 import { InteractiveNotesIndex } from "@/components/interactive-notes-index";
-import { getAllNotes, getAllTopics } from "@/lib/notes";
+import { getAllNotes } from "@/lib/notes";
+import { getRoadmapWithNotes } from "@/lib/roadmap";
 import { INTERVIEW_QUESTIONS, INTERVIEW_SESSIONS } from "../../content/interviews";
-
-const TOPIC_DESCRIPTIONS: Record<string, string> = {
-  "Speculative Decoding": "EAGLE-3、P-EAGLE、DFlash 块扩散与 DSpark 半自回归",
-  "Inference Engine": "vLLM PagedAttention、Continuous Batching 与 CUDA Graph",
-  "Quantization": "AWQ、SmoothQuant、KV Cache 低比特量化原理",
-  "Distributed Systems": "五大并行切分策略与 NCCL Ring-AllReduce 推演",
-  "Kernel & CUDA": "FlashAttention 分块融合与 SRAM/HBM 存储层次",
-};
 
 export default function HomePage() {
   const notes = getAllNotes();
-  const topics = getAllTopics();
+  const roadmap = getRoadmapWithNotes(notes);
 
   const dflashNote = notes.find((n) => n.slug === "dflash");
   const dsparkNote = notes.find((n) => n.slug === "dspark");
 
-  const topicSummaries = topics.slice(0, 4).map((topic) => ({
-    topic,
-    count: notes.filter((n) => n.topic === topic).length,
-    desc: TOPIC_DESCRIPTIONS[topic] ?? "体系化笔记与源码拆解",
+  const roadmapSummaries = roadmap.map((stage) => ({
+    id: stage.id,
+    code: stage.code,
+    phase: stage.phase,
+    title: stage.title,
+    prerequisites: stage.prerequisites,
+    noteCount: stage.notes.length,
+    coveredSubtopics: stage.coveredSubtopics,
+    totalSubtopics: stage.subtopics.length,
   }));
 
   const selectedNotes = notes.slice(0, 8);
@@ -35,7 +33,7 @@ export default function HomePage() {
     <div className="mx-auto max-w-6xl px-4 sm:px-6">
       <KineticHero
         totalNotes={notes.length}
-        topicCount={topics.length}
+        topicCount={roadmap.length}
         dflashNote={dflashNote}
         dsparkNote={dsparkNote}
       />
@@ -45,7 +43,7 @@ export default function HomePage() {
       <HomeBento
         dflashNote={dflashNote}
         dsparkNote={dsparkNote}
-        topicSummaries={topicSummaries}
+        roadmapSummaries={roadmapSummaries}
         interviewCount={INTERVIEW_QUESTIONS.length}
         sessionCount={INTERVIEW_SESSIONS.length}
       />
