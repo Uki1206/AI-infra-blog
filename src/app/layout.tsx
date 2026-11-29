@@ -4,7 +4,7 @@ import { MotionConfig } from "motion/react";
 import { Navbar } from "@/components/navbar";
 import { Footer } from "@/components/footer";
 import { CommandPalette, type SearchEntry } from "@/components/command-palette";
-import { CursorAura } from "@/components/cursor-aura";
+import { SiliconFieldCanvas } from "@/components/silicon-field-canvas";
 import { getAllNotes } from "@/lib/notes";
 import { INTERVIEW_QUESTIONS } from "../../content/interviews";
 import "./globals.css";
@@ -91,10 +91,12 @@ export default function RootLayout({
       </head>
       <body className="min-h-full flex flex-col bg-page text-ink">
         <MotionConfig reducedMotion="user">
-          <CursorAura />
-          <Navbar />
-          <main className="flex-1">{children}</main>
-          <Footer />
+          <SiliconFieldCanvas />
+          <div className="relative z-10 flex min-h-full flex-1 flex-col">
+            <Navbar />
+            <main className="flex-1">{children}</main>
+            <Footer />
+          </div>
           <CommandPalette entries={searchEntries} />
         </MotionConfig>
       </body>
